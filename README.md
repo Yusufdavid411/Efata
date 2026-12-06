@@ -1,16 +1,12 @@
-# logistics_app
+# EFATA
 
-A new Flutter project.
+EFATA is a goods-delivery app for passengers and drivers in Nigeria. This
+repository contains the Flutter app and its Node API.
 
-## Getting Started
+## Start here
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- [Project handoff](PROJECT_HANDOFF.md): product scope, setup commands, current
+  state, verified results, and what to build or test next.
+- [Backend README](backend/README.md): API setup, migrations, and email settings.
+- [EFATA Admin](https://github.com/Yusufdavid411/Efata-Admin): separate dashboard
+  repository that uses the same API.
