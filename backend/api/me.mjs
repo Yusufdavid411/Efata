@@ -1,7 +1,7 @@
-import { allowedOrigins, authenticate, handleOptions, prepareApi, readJson, sendJson } from '../lib/api-http.mjs';
+import { allowedOrigins, authenticate, bearerToken, handleOptions, prepareApi, readJson, sendJson } from '../lib/api-http.mjs';
 import { createRuntime } from '../lib/runtime.mjs';
 
-export function createMeHandler({ verify, getMe, updateProfile, origins = allowedOrigins() } = {}) {
+export function createMeHandler({ verify, getMe, updateProfile, requestEmailChange, syncCustomerEmail, isEmailAvailable, origins = allowedOrigins() } = {}) {
   return async function me(req, res) {
     if (handleOptions(req, res, ['GET', 'PATCH'], origins)) return;
     if (!prepareApi(req, res, origins)) return sendJson(res, 403, { error: 'origin_not_allowed' });
@@ -14,8 +14,25 @@ export function createMeHandler({ verify, getMe, updateProfile, origins = allowe
       const identity = await authenticate(req, verify);
       if (!identity?.uid) return sendJson(res, 401, { error: 'session_invalid' });
       if (req.method === 'PATCH') {
-        if (!updateProfile) return sendJson(res, 503, { error: 'api_not_configured' });
         const body = await readJson(req, 8192);
+        if (body && typeof body === 'object' && Object.hasOwn(body, 'email')) {
+          const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+          if (Object.keys(body).length !== 1 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            return sendJson(res, 400, { error: 'invalid_email' });
+          }
+          if (!requestEmailChange) return sendJson(res, 503, { error: 'api_not_configured' });
+          const account = await getMe(identity.uid);
+          if (account?.role !== 'customer') return sendJson(res, 403, { error: 'account_unavailable' });
+          if (email === (identity.verifiedAuthEmail || account.email).toLowerCase()) {
+            return sendJson(res, 400, { error: 'email_unchanged' });
+          }
+          if (isEmailAvailable && !await isEmailAvailable(identity.uid, email)) {
+            return sendJson(res, 409, { error: 'email_unavailable' });
+          }
+          await requestEmailChange(bearerToken(req), email);
+          return sendJson(res, 202, { confirmationRequired: true });
+        }
+        if (!updateProfile) return sendJson(res, 503, { error: 'api_not_configured' });
         const fields = { name: 120, phone: 40, address: 500, vehicleType: 80, plateNumber: 40, licenseUrl: 1000, photoUrl: 1000, vehiclePhotoUrl: 1000 };
         if (!body || Array.isArray(body) || typeof body !== 'object' ||
             !Object.keys(body).length || Object.entries(body).some(([key, value]) =>
@@ -30,8 +47,12 @@ export function createMeHandler({ verify, getMe, updateProfile, origins = allowe
         }
         return sendJson(res, 200, { account: await updateProfile(identity.uid, body) });
       }
-      const account = await getMe(identity.uid);
+      let account = await getMe(identity.uid);
       if (!account) return sendJson(res, 404, { error: 'account_not_found' });
+      if (account.role === 'customer' && syncCustomerEmail && identity.verifiedAuthEmail &&
+          (account.email !== identity.verifiedAuthEmail || !account.emailVerified)) {
+        account = await syncCustomerEmail(identity.uid, identity.verifiedAuthEmail);
+      }
       return sendJson(res, 200, { account });
     } catch (error) {
       return sendJson(res, error.statusCode ?? 503, { error: error.statusCode ? error.code ?? error.message : 'service_unavailable' });
@@ -44,4 +65,7 @@ export default createMeHandler(runtime ? {
   verify: runtime.verify,
   getMe: runtime.repository.getMe,
   updateProfile: runtime.repository.updateProfile,
+  requestEmailChange: runtime.requestEmailChange,
+  syncCustomerEmail: runtime.repository.syncCustomerEmail,
+  isEmailAvailable: runtime.repository.isEmailAvailable,
 } : undefined);

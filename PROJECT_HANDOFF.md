@@ -186,6 +186,18 @@ commit secrets, account records, or historical data exports.
    that a chat alert does not replay after completion or relogin. Keep iOS,
    final brand colors, card/wallet, and remote push separate from this baseline.
 
+## December 8 customer email-change verification
+
+The app requests an email change via authenticated `PATCH /api/me`. The backend
+rejects unavailable addresses, asks Supabase Auth to send confirmation, and
+keeps the stored profile email unchanged until the identity provider reports the
+new verified address. The backend release does not include local mobile UI edits.
+
+Local backend suite covers request and sync behavior with a mocked identity
+provider. Still verify the Vercel production deployment and complete the flow
+with an approved test account and inboxes. Do not change a real customer's
+account to test it.
+
 ## Keeping this current
 
 Before pushing, review this file. Update it in the same change when workflows,

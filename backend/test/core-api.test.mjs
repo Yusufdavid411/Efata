@@ -349,3 +349,39 @@ test('admin actions cannot override identity and preserve moderation errors', as
     await close(server);
   }
 });
+
+test('customer email change waits for the identity provider before syncing the profile', async () => {
+  let verifiedAuthEmail = 'before@example.test';
+  let profileEmail = verifiedAuthEmail;
+  const calls = [];
+  const handler = createMeHandler({
+    origins,
+    verify: async () => ({ uid: 'customer-id', verifiedAuthEmail }),
+    getMe: async () => ({ role: 'customer', email: profileEmail, emailVerified: true }),
+    isEmailAvailable: async (_, email) => email !== 'taken@example.test',
+    requestEmailChange: async (token, email) => calls.push([token, email]),
+    syncCustomerEmail: async (_, email) => {
+      profileEmail = email;
+      return { role: 'customer', email, emailVerified: true };
+    },
+  });
+  const { server, url } = await testServer({ '/api/me': handler });
+  const patch = (email) => fetch(url + '/api/me', {
+    method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  try {
+    assert.equal((await patch('taken@example.test')).status, 409);
+    assert.deepEqual(calls, []);
+    const response = await patch(' AFTER@example.test ');
+    assert.equal(response.status, 202);
+    assert.deepEqual(await response.json(), { confirmationRequired: true });
+    assert.deepEqual(calls, [['user.a.a', 'after@example.test']]);
+    const read = async () => (await fetch(url + '/api/me', { headers: auth })).json();
+    assert.equal((await read()).account.email, 'before@example.test');
+    verifiedAuthEmail = 'after@example.test';
+    assert.equal((await read()).account.email, 'after@example.test');
+  } finally {
+    await close(server);
+  }
+});

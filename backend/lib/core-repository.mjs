@@ -575,6 +575,17 @@ export function createCoreRepository({ url, ca }) {
         client.release();
       }
     },
+    async isEmailAvailable(uid, email) {
+      const result = await pool.query(`select 1 from efata.accounts
+        where lower(email)=$2 and supabase_auth_id is distinct from $1 limit 1`, [uid, email]);
+      return result.rowCount === 0;
+    },
+    async syncCustomerEmail(uid, verifiedEmail) {
+      await pool.query(`update efata.accounts set email=$2, email_verified=true
+        where supabase_auth_id=$1 and role='customer' and account_status='active'
+          and (email is distinct from $2 or email_verified is not true)`, [uid, verifiedEmail]);
+      return account(uid);
+    },
     async findSupabaseIdentity(id) {
       const result = await pool.query(`
         select supabase_auth_id as uid, email, display_name as "displayName",
