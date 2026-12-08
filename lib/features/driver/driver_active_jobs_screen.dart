@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import '../../shared/widgets/parcel_photo_dialog.dart';
 import 'widgets/scheduled_pickup_label.dart';
 import 'package:geolocator/geolocator.dart';
@@ -704,11 +705,11 @@ class _DriverJobSheetState extends State<_DriverJobSheet> {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: EfataPalette.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         boxShadow: [
           BoxShadow(
-            color: Color(0x260F172A),
+            color: EfataPalette.shadowSoft,
             blurRadius: 18,
             offset: Offset(0, -6),
           ),
@@ -723,7 +724,7 @@ class _DriverJobSheetState extends State<_DriverJobSheet> {
               width: 46,
               height: 5,
               decoration: BoxDecoration(
-                color: const Color(0xFFCBD5E1),
+                color: EfataPalette.outlineStrong,
                 borderRadius: BorderRadius.circular(999),
               ),
             ),
@@ -735,7 +736,7 @@ class _DriverJobSheetState extends State<_DriverJobSheet> {
                 child: Text(
                   'Live Delivery',
                   style: TextStyle(
-                    color: Color(0xFF0F172A),
+                    color: EfataPalette.ink,
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
                   ),
@@ -794,9 +795,9 @@ class _DriverJobSheetState extends State<_DriverJobSheet> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: EfataPalette.surfaceSoft,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: EfataPalette.outline),
                 ),
                 child: Column(
                   children: [
@@ -859,13 +860,13 @@ class _StatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFDCFCE7),
+        color: EfataPalette.successContainer,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
         style: const TextStyle(
-          color: Color(0xFF166534),
+          color: EfataPalette.successText,
           fontSize: 12,
           fontWeight: FontWeight.w900,
         ),
@@ -886,14 +887,14 @@ class _SummaryChip extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 38, maxWidth: 190),
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: EfataPalette.surfaceSoft,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: EfataPalette.outline),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: const Color(0xFF64748B), size: 17),
+          Icon(icon, color: EfataPalette.textSubtle, size: 17),
           const SizedBox(width: 7),
           Flexible(
             child: Text(
@@ -901,7 +902,7 @@ class _SummaryChip extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: Color(0xFF334155),
+                color: EfataPalette.inkMuted,
                 fontSize: 12,
                 fontWeight: FontWeight.w900,
               ),
@@ -928,14 +929,14 @@ class _RoutePoint extends StatelessWidget {
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: const Color(0xFFEFFDF6),
+            color: EfataPalette.mintSurface,
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(
             label == 'Pickup'
                 ? Icons.radio_button_checked_rounded
                 : Icons.location_on_rounded,
-            color: const Color(0xFF0F766E),
+            color: EfataPalette.brandAccent,
             size: 19,
           ),
         ),
@@ -947,7 +948,7 @@ class _RoutePoint extends StatelessWidget {
               Text(
                 label,
                 style: const TextStyle(
-                  color: Color(0xFF64748B),
+                  color: EfataPalette.textSubtle,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
@@ -956,7 +957,7 @@ class _RoutePoint extends StatelessWidget {
               Text(
                 value,
                 style: const TextStyle(
-                  color: Color(0xFF0F172A),
+                  color: EfataPalette.ink,
                   fontWeight: FontWeight.w800,
                   height: 1.3,
                 ),
@@ -980,13 +981,13 @@ class _InfoRow extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: const Color(0xFF64748B), size: 19),
+        Icon(icon, color: EfataPalette.textSubtle, size: 19),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             value,
             style: const TextStyle(
-              color: Color(0xFF334155),
+              color: EfataPalette.inkMuted,
               fontWeight: FontWeight.w700,
               height: 1.35,
             ),
@@ -1003,22 +1004,22 @@ class _RouteMissingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      color: const Color(0xFFFFFBEB),
+      color: EfataPalette.warningSurface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: const BorderSide(color: Color(0xFFFDE68A)),
+        side: const BorderSide(color: EfataPalette.warningContainer),
       ),
       child: const Padding(
         padding: EdgeInsets.all(16),
         child: Row(
           children: [
-            Icon(Icons.map_outlined, color: Color(0xFFD97706)),
+            Icon(Icons.map_outlined, color: EfataPalette.warning),
             SizedBox(width: 12),
             Expanded(
               child: Text(
                 'Map route is unavailable because this job is missing pickup or drop-off coordinates.',
                 style: TextStyle(
-                  color: Color(0xFF92400E),
+                  color: EfataPalette.warningText,
                   fontWeight: FontWeight.w800,
                   height: 1.35,
                 ),
@@ -1053,14 +1054,14 @@ class _ChatBadge extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
             padding: const EdgeInsets.symmetric(horizontal: 4),
             decoration: const BoxDecoration(
-              color: Color(0xFFDC2626),
+              color: EfataPalette.error,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
             child: Text(
               count > 9 ? '9+' : '$count',
               style: const TextStyle(
-                color: Colors.white,
+                color: EfataPalette.white,
                 fontSize: 10,
                 fontWeight: FontWeight.w900,
               ),

@@ -43,6 +43,10 @@ class EfataApiClient {
     return EfataAccount.fromJson(_map(json['account']));
   }
 
+  Future<void> requestEmailChange(String email) async {
+    await _request('PATCH', '/api/me', body: {'email': email});
+  }
+
   Future<EfataAccount> bootstrapAccount({String? role}) async {
     final json = await _request(
       'POST',

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../../core/models/efata_api_models.dart';
@@ -38,7 +39,9 @@ class _ApiActiveDeliverySectionState extends State<_ApiActiveDeliverySection> {
 
   Future<void> _refresh() async {
     final next = EfataApiClient.instance.listOrders();
-    setState(() => _orders = next);
+    setState(() {
+      _orders = next;
+    });
     await next;
   }
 
@@ -69,7 +72,7 @@ class _ApiActiveDeliverySectionState extends State<_ApiActiveDeliverySection> {
                   child: Text(
                     'Your orders',
                     style: TextStyle(
-                      color: Color(0xFF0F172A),
+                      color: EfataPalette.ink,
                       fontSize: 18,
                       fontWeight: FontWeight.w900,
                     ),
@@ -213,7 +216,7 @@ class OrderPreviewCard extends StatelessWidget {
                       const SizedBox(width: 8),
                       const Icon(
                         Icons.chevron_right_rounded,
-                        color: Color(0xFF94A3B8),
+                        color: EfataPalette.muted,
                       ),
                     ],
                   ),
@@ -223,7 +226,7 @@ class OrderPreviewCard extends StatelessWidget {
                       label: unreadMessages > 9
                           ? '9+ new messages'
                           : '$unreadMessages new messages',
-                      color: const Color(0xFFDC2626),
+                      color: EfataPalette.error,
                     ),
                   ],
                 ],
@@ -245,7 +248,7 @@ class OrderPreviewCard extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (sheetContext) {
         return SafeArea(
           child: Padding(
@@ -257,7 +260,7 @@ class OrderPreviewCard extends StatelessWidget {
                 const Text(
                   'Order details',
                   style: TextStyle(
-                    color: Color(0xFF0F172A),
+                    color: EfataPalette.ink,
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
                   ),
@@ -294,7 +297,7 @@ class _OrderLoadError extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         child: Row(
           children: [
-            const Icon(Icons.cloud_off_rounded, color: Color(0xFFDC2626)),
+            const Icon(Icons.cloud_off_rounded, color: EfataPalette.error),
             const SizedBox(width: 12),
             const Expanded(
               child: Text(
@@ -348,19 +351,19 @@ String _formatStatus(String status) {
 Color _statusColor(String status) {
   switch (_normalizeStatus(status)) {
     case 'pending':
-      return const Color(0xFFD97706);
+      return EfataPalette.warning;
     case 'accepted':
-      return const Color(0xFF2563EB);
+      return EfataPalette.info;
     case 'intransit':
-      return const Color(0xFF7C3AED);
+      return EfataPalette.violet;
     case 'completed':
-      return const Color(0xFF16A34A);
+      return EfataPalette.success;
     case 'rejected':
     case 'canceled':
     case 'cancelled':
-      return const Color(0xFFDC2626);
+      return EfataPalette.error;
     default:
-      return const Color(0xFF64748B);
+      return EfataPalette.textSubtle;
   }
 }
 
@@ -418,7 +421,7 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               label,
               style: const TextStyle(
-                color: Color(0xFF64748B),
+                color: EfataPalette.textSubtle,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -427,7 +430,7 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               value,
               style: const TextStyle(
-                color: Color(0xFF0F172A),
+                color: EfataPalette.ink,
                 fontWeight: FontWeight.w800,
                 height: 1.3,
               ),
@@ -489,7 +492,7 @@ class _EmptyOrdersCard extends StatelessWidget {
             const Text(
               'Create your first delivery request to see it here.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF64748B)),
+              style: TextStyle(color: EfataPalette.textSubtle),
             ),
           ],
         ),

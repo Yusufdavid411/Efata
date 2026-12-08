@@ -6,6 +6,10 @@
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
 	<string>EFATA</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo to add to your EFATA profile.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a photo to add to your EFATA profile.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

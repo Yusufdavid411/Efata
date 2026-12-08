@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 const efataVehicleTypes = [
   'Truck',
@@ -44,9 +45,9 @@ class _VehiclePainter extends CustomPainter {
       );
     }
 
-    const ink = Color(0xFF21343A);
-    const teal = Color(0xFF08766C);
-    const glass = Color(0xFFBCE8E4);
+    const ink = EfataPalette.blueGrayDark;
+    const teal = EfataPalette.teal;
+    const glass = EfataPalette.vehicleGlass;
     box(3, 19, 42, 4, ink);
     box(29, type == 'Pickup' ? 13 : 9, 15, type == 'Pickup' ? 9 : 13, teal);
     box(35, type == 'Pickup' ? 14 : 11, 6, 5, glass);
@@ -64,20 +65,20 @@ class _VehiclePainter extends CustomPainter {
             ..lineTo(25, 18)
             ..lineTo(7, 18)
             ..close(),
-          paint..color = const Color(0xFFB76525),
+          paint..color = EfataPalette.vehicleBrown,
         );
       case 'Petrol Tanker':
-        box(3, 8, 27, 11, const Color(0xFF65848C), 6);
+        box(3, 8, 27, 11, EfataPalette.vehicleBlueGray, 6);
         box(9, 12, 15, 2, glass);
       case 'Mixer':
         canvas.save();
         canvas.translate(17, 13);
         canvas.rotate(-0.34);
-        box(-12, -5, 24, 11, const Color(0xFF48749D), 5);
+        box(-12, -5, 24, 11, EfataPalette.vehicleBlue, 5);
         box(-2, -5, 3, 11, glass, 1);
         canvas.restore();
       default:
-        box(3, 5, 25, 15, const Color(0xFF48749D));
+        box(3, 5, 25, 15, EfataPalette.vehicleBlue);
     }
     for (final x in [11.0, 37.0]) {
       canvas.drawCircle(Offset(x, 22), 4.2, paint..color = ink);

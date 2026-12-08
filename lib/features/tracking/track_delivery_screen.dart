@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import '../../shared/widgets/parcel_photo_dialog.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -241,12 +242,16 @@ class TrackDeliveryScreen extends StatelessWidget {
       RegExp(r'[\s_-]+'),
       '',
     );
-    final activeTargetPoint = normalizedStatus == 'intransit'
-        ? dropoffPoint
-        : pickupPoint;
-    final activeTargetLabel = normalizedStatus == 'intransit'
-        ? 'Driver heading to drop-off'
-        : 'Driver heading to pickup';
+    final activeTargetPoint = switch (normalizedStatus) {
+      'accepted' => pickupPoint,
+      'intransit' => dropoffPoint,
+      _ => null,
+    };
+    final activeTargetLabel = switch (normalizedStatus) {
+      'accepted' => 'Driver heading to pickup',
+      'intransit' => 'Driver heading to drop-off',
+      _ => null,
+    };
 
     return Stack(
       children: [
@@ -255,9 +260,12 @@ class TrackDeliveryScreen extends StatelessWidget {
             pickupPoint: pickupPoint,
             dropoffPoint: dropoffPoint,
             driverPoint: driverPoint,
+            driverVehicleType: data['vehicleType']?.toString(),
             followDriver: normalizedStatus == 'intransit',
             activeTargetPoint: activeTargetPoint,
             activeTargetLabel: activeTargetLabel,
+            showPlannedRoute: normalizedStatus != 'intransit',
+            routeStatusNearTop: true,
           ),
         ),
         DraggableScrollableSheet(
@@ -267,11 +275,11 @@ class TrackDeliveryScreen extends StatelessWidget {
           builder: (context, scrollController) {
             return DecoratedBox(
               decoration: const BoxDecoration(
-                color: Colors.white,
+                color: EfataPalette.white,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
                 boxShadow: [
                   BoxShadow(
-                    color: Color(0x260F172A),
+                    color: EfataPalette.shadowSoft,
                     blurRadius: 18,
                     offset: Offset(0, -6),
                   ),
@@ -286,7 +294,7 @@ class TrackDeliveryScreen extends StatelessWidget {
                       width: 46,
                       height: 5,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFCBD5E1),
+                        color: EfataPalette.outlineStrong,
                         borderRadius: BorderRadius.circular(999),
                       ),
                     ),
@@ -404,7 +412,7 @@ class _TrackingLoadError extends StatelessWidget {
           children: [
             const Icon(
               Icons.cloud_off_rounded,
-              color: Color(0xFFDC2626),
+              color: EfataPalette.error,
               size: 38,
             ),
             const SizedBox(height: 12),
@@ -468,20 +476,15 @@ class _TrackingSummary extends StatelessWidget {
       ('Delivered', Icons.check_circle_outline),
     ];
     final statusColor = progressIndex < 0
-        ? Colors.red
+        ? EfataPalette.error
         : isCompleted
-        ? Colors.green
-        : const MaterialColor(0xFF0F766E, <int, Color>{
-            50: Color(0xFFF0FDFA),
-            100: Color(0xFFCCFBF1),
-            500: Color(0xFF14B8A6),
-            700: Color(0xFF0F766E),
-          });
+        ? EfataPalette.successText
+        : Theme.of(context).colorScheme.primary;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
-      color: Colors.white,
+      color: EfataPalette.white,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -495,7 +498,7 @@ class _TrackingSummary extends StatelessWidget {
                     const Text(
                       'Delivery status',
                       style: TextStyle(
-                        color: Color(0xFF64748B),
+                        color: EfataPalette.textSubtle,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.2,
@@ -505,7 +508,7 @@ class _TrackingSummary extends StatelessWidget {
                     Text(
                       status,
                       style: const TextStyle(
-                        color: Color(0xFF0F172A),
+                        color: EfataPalette.ink,
                         fontSize: 23,
                         height: 1.05,
                         fontWeight: FontWeight.w900,
@@ -518,15 +521,15 @@ class _TrackingSummary extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8FAFC),
+                  color: EfataPalette.surfaceSoft,
                   borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: EfataPalette.outline),
                 ),
                 child: Icon(
                   hasDriverLocation
                       ? Icons.gps_fixed_rounded
                       : Icons.timeline_rounded,
-                  color: statusColor.shade700,
+                  color: statusColor,
                 ),
               ),
             ],
@@ -534,7 +537,10 @@ class _TrackingSummary extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             message,
-            style: const TextStyle(color: Color(0xFF475569), height: 1.35),
+            style: const TextStyle(
+              color: EfataPalette.textSecondary,
+              height: 1.35,
+            ),
           ),
           const SizedBox(height: 18),
           Row(
@@ -614,8 +620,8 @@ class _TrackingSummary extends StatelessWidget {
                     width: 18,
                     height: 2,
                     color: progressIndex > i
-                        ? statusColor.shade500
-                        : const Color(0xFFCBD5E1),
+                        ? statusColor
+                        : EfataPalette.outlineStrong,
                   ),
               ],
             ],
@@ -637,9 +643,9 @@ class _DetailPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       decoration: BoxDecoration(
-        color: const Color(0xFFFAFBFC),
+        color: EfataPalette.surfaceBright,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: EfataPalette.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -647,7 +653,7 @@ class _DetailPill extends StatelessWidget {
           Text(
             label,
             style: const TextStyle(
-              color: Color(0xFF64748B),
+              color: EfataPalette.textSubtle,
               fontSize: 11,
               fontWeight: FontWeight.w800,
             ),
@@ -658,7 +664,7 @@ class _DetailPill extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: Color(0xFF0F172A),
+              color: EfataPalette.ink,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -690,14 +696,14 @@ class _ChatBadge extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
             padding: const EdgeInsets.symmetric(horizontal: 4),
             decoration: const BoxDecoration(
-              color: Color(0xFFDC2626),
+              color: EfataPalette.error,
               shape: BoxShape.circle,
             ),
             alignment: Alignment.center,
             child: Text(
               count > 9 ? '9+' : '$count',
               style: const TextStyle(
-                color: Colors.white,
+                color: EfataPalette.white,
                 fontSize: 10,
                 fontWeight: FontWeight.w900,
               ),
@@ -736,7 +742,7 @@ class _ProgressStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isActive ? const Color(0xFF0F766E) : const Color(0xFF94A3B8);
+    final color = isActive ? EfataPalette.brandAccent : EfataPalette.muted;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -745,10 +751,10 @@ class _ProgressStep extends StatelessWidget {
           width: 34,
           height: 34,
           decoration: BoxDecoration(
-            color: isActive ? const Color(0xFFDDFCF3) : Colors.white,
+            color: isActive ? EfataPalette.mintContainer : EfataPalette.white,
             shape: BoxShape.circle,
             border: Border.all(
-              color: isCurrent ? const Color(0xFF0F766E) : color,
+              color: isCurrent ? EfataPalette.brandAccent : color,
               width: isCurrent ? 2 : 1,
             ),
           ),

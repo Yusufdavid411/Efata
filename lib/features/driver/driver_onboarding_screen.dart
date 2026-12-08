@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:logistics_app/core/services/efata_api_client.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
@@ -216,7 +217,7 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
             const Text(
               "Set up your driver profile",
               style: TextStyle(
-                color: Color(0xFF0F172A),
+                color: EfataPalette.ink,
                 fontSize: 28,
                 height: 1.08,
                 fontWeight: FontWeight.w900,
@@ -226,7 +227,7 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
             const Text(
               "Add your vehicle details and license so admin can review and approve your account.",
               style: TextStyle(
-                color: Color(0xFF64748B),
+                color: EfataPalette.textSubtle,
                 fontSize: 15,
                 height: 1.45,
               ),
@@ -321,8 +322,8 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
                           height: 48,
                           decoration: BoxDecoration(
                             color: licenseUploaded
-                                ? const Color(0xFFDCFCE7)
-                                : const Color(0xFFF1F5F9),
+                                ? EfataPalette.successContainer
+                                : EfataPalette.surfaceMuted,
                             borderRadius: BorderRadius.circular(16),
                           ),
                           child: isUploadingLicense
@@ -337,8 +338,8 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
                                       ? Icons.check_circle_rounded
                                       : Icons.upload_file_outlined,
                                   color: licenseUploaded
-                                      ? const Color(0xFF16A34A)
-                                      : const Color(0xFF0F766E),
+                                      ? EfataPalette.success
+                                      : EfataPalette.brandAccent,
                                 ),
                         ),
                         const SizedBox(width: 14),
@@ -353,14 +354,16 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
                                     ? 'Replace driver license'
                                     : 'Upload driver license',
                                 style: const TextStyle(
-                                  color: Color(0xFF0F172A),
+                                  color: EfataPalette.ink,
                                   fontWeight: FontWeight.w900,
                                 ),
                               ),
                               const SizedBox(height: 4),
                               const Text(
                                 'Required before admin approval.',
-                                style: TextStyle(color: Color(0xFF64748B)),
+                                style: TextStyle(
+                                  color: EfataPalette.textSubtle,
+                                ),
                               ),
                             ],
                           ),

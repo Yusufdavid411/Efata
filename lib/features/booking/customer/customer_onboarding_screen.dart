@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:logistics_app/core/services/efata_api_client.dart';
 
 import '../../../core/services/app_notification_banner_service.dart';
@@ -119,7 +120,7 @@ class _CustomerOnboardingScreenState extends State<CustomerOnboardingScreen> {
             const Text(
               'Set up your passenger profile',
               style: TextStyle(
-                color: Color(0xFF0F172A),
+                color: EfataPalette.ink,
                 fontSize: 28,
                 height: 1.08,
                 fontWeight: FontWeight.w900,
@@ -129,7 +130,7 @@ class _CustomerOnboardingScreenState extends State<CustomerOnboardingScreen> {
             const Text(
               'These details help drivers contact you and identify your regular pickup point.',
               style: TextStyle(
-                color: Color(0xFF64748B),
+                color: EfataPalette.textSubtle,
                 fontSize: 15,
                 height: 1.45,
               ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -101,7 +102,7 @@ class ChatNotificationService {
       category: AndroidNotificationCategory.message,
       visibility: NotificationVisibility.public,
       ticker: 'New EFATA chat message',
-      color: Color(0xFF0F766E),
+      color: EfataPalette.brandAccent,
       colorized: true,
       enableVibration: true,
       playSound: true,

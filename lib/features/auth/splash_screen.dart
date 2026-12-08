@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'login_screen.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -35,14 +36,14 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
-      backgroundColor: Color(0xFFF5F7FB),
+      backgroundColor: EfataPalette.surfaceCool,
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             DecoratedBox(
               decoration: BoxDecoration(
-                color: Color(0xFF0F766E),
+                color: EfataPalette.brandAccent,
                 borderRadius: BorderRadius.all(Radius.circular(24)),
               ),
               child: SizedBox(
@@ -51,7 +52,7 @@ class _SplashScreenState extends State<SplashScreen> {
                 child: Icon(
                   Icons.local_shipping_rounded,
                   size: 46,
-                  color: Colors.white,
+                  color: EfataPalette.white,
                 ),
               ),
             ),
@@ -59,7 +60,7 @@ class _SplashScreenState extends State<SplashScreen> {
             Text(
               'EFATA',
               style: TextStyle(
-                color: Color(0xFF0F172A),
+                color: EfataPalette.ink,
                 fontSize: 28,
                 fontWeight: FontWeight.w900,
                 letterSpacing: 0,
@@ -68,7 +69,7 @@ class _SplashScreenState extends State<SplashScreen> {
             SizedBox(height: 8),
             Text(
               'Move goods with confidence',
-              style: TextStyle(color: Color(0xFF64748B), fontSize: 14),
+              style: TextStyle(color: EfataPalette.textSubtle, fontSize: 14),
             ),
             SizedBox(height: 30),
             SizedBox(

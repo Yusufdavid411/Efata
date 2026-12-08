@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 import '../../../core/models/efata_api_models.dart';
 import '../../../core/services/efata_api_client.dart';
@@ -39,7 +40,9 @@ class _ApiOrderHistoryContentState extends State<_ApiOrderHistoryContent> {
 
   Future<void> _refresh() async {
     final next = EfataApiClient.instance.listAllOrders();
-    setState(() => _orders = next);
+    setState(() {
+      _orders = next;
+    });
     await next;
   }
 
@@ -158,7 +161,7 @@ class _OrderHistoryError extends StatelessWidget {
           children: [
             const Icon(
               Icons.cloud_off_rounded,
-              color: Color(0xFFDC2626),
+              color: EfataPalette.error,
               size: 36,
             ),
             const SizedBox(height: 12),
@@ -191,7 +194,7 @@ class _SectionTitle extends StatelessWidget {
       child: Text(
         title,
         style: const TextStyle(
-          color: Color(0xFF0F172A),
+          color: EfataPalette.ink,
           fontSize: 18,
           fontWeight: FontWeight.w900,
         ),

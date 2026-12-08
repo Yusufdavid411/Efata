@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 class AppBottomNavigation extends StatelessWidget {
   const AppBottomNavigation({
@@ -48,7 +49,7 @@ class AppBottomNavigation extends StatelessWidget {
         selectedIndex: currentIndex,
         height: 66,
         backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: EfataPalette.transparent,
         indicatorColor: colors.primaryContainer,
         elevation: 0,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 import '../../../core/models/efata_api_models.dart';
 import '../../../core/services/efata_api_client.dart';
@@ -188,13 +189,13 @@ class _StatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFFDCFCE7),
+        color: EfataPalette.successContainer,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
         style: const TextStyle(
-          color: Color(0xFF166534),
+          color: EfataPalette.successText,
           fontSize: 12,
           fontWeight: FontWeight.w900,
         ),
@@ -230,7 +231,7 @@ class _CurrentJobStateCard extends StatelessWidget {
                     height: 24,
                     child: CircularProgressIndicator(strokeWidth: 2.4),
                   )
-                : Icon(icon, color: const Color(0xFF0F766E)),
+                : Icon(icon, color: EfataPalette.brandAccent),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -239,14 +240,14 @@ class _CurrentJobStateCard extends StatelessWidget {
                   Text(
                     title,
                     style: const TextStyle(
-                      color: Color(0xFF0F172A),
+                      color: EfataPalette.ink,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     message,
-                    style: const TextStyle(color: Color(0xFF64748B)),
+                    style: const TextStyle(color: EfataPalette.textSubtle),
                   ),
                 ],
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 import '../../core/services/app_notification_banner_service.dart';
 import '../../core/services/password_strength_service.dart';
@@ -163,7 +164,7 @@ class _RegistrationFlowScreenState extends State<RegistrationFlowScreen> {
                     height: 5,
                     margin: EdgeInsets.only(right: index == 1 ? 0 : 8),
                     decoration: BoxDecoration(
-                      color: active ? color : const Color(0xFFE2E8F0),
+                      color: active ? color : EfataPalette.outline,
                       borderRadius: BorderRadius.circular(999),
                     ),
                   ),
@@ -243,7 +244,7 @@ class _EmailStep extends StatelessWidget {
         const Text(
           'Start with your email',
           style: TextStyle(
-            color: Color(0xFF0F172A),
+            color: EfataPalette.ink,
             fontSize: 30,
             height: 1.05,
             fontWeight: FontWeight.w900,
@@ -253,7 +254,7 @@ class _EmailStep extends StatelessWidget {
         Text(
           subtitle,
           style: const TextStyle(
-            color: Color(0xFF64748B),
+            color: EfataPalette.textSubtle,
             fontSize: 15,
             height: 1.45,
           ),
@@ -326,7 +327,7 @@ class _PasswordStep extends StatelessWidget {
         const Text(
           'Secure your account',
           style: TextStyle(
-            color: Color(0xFF0F172A),
+            color: EfataPalette.ink,
             fontSize: 30,
             height: 1.05,
             fontWeight: FontWeight.w900,
@@ -336,7 +337,7 @@ class _PasswordStep extends StatelessWidget {
         const Text(
           'Use a strong passphrase. EFATA checks strength and confirms both passwords match before continuing.',
           style: TextStyle(
-            color: Color(0xFF64748B),
+            color: EfataPalette.textSubtle,
             fontSize: 15,
             height: 1.45,
           ),
@@ -402,18 +403,18 @@ class _PasswordStrengthPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (result.score) {
-      <= 2 => const Color(0xFFDC2626),
-      3 || 4 => const Color(0xFFD97706),
-      5 => const Color(0xFF0F766E),
-      _ => const Color(0xFF16A34A),
+      <= 2 => EfataPalette.error,
+      3 || 4 => EfataPalette.warning,
+      5 => EfataPalette.brandAccent,
+      _ => EfataPalette.success,
     };
 
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: EfataPalette.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: EfataPalette.outline),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -440,7 +441,7 @@ class _PasswordStrengthPanel extends StatelessWidget {
             child: LinearProgressIndicator(
               minHeight: 7,
               value: (result.score / 5).clamp(0.05, 1),
-              backgroundColor: const Color(0xFFE2E8F0),
+              backgroundColor: EfataPalette.outline,
               valueColor: AlwaysStoppedAnimation<Color>(color),
             ),
           ),
@@ -482,16 +483,14 @@ class _RuleRow extends StatelessWidget {
           Icon(
             passed ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
             size: 18,
-            color: passed ? const Color(0xFF16A34A) : const Color(0xFF94A3B8),
+            color: passed ? EfataPalette.success : EfataPalette.muted,
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               label,
               style: TextStyle(
-                color: passed
-                    ? const Color(0xFF0F172A)
-                    : const Color(0xFF64748B),
+                color: passed ? EfataPalette.ink : EfataPalette.textSubtle,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -537,9 +536,9 @@ class _InfoPanel extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: EfataPalette.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: EfataPalette.outline),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -553,7 +552,7 @@ class _InfoPanel extends StatelessWidget {
                 Text(
                   title,
                   style: const TextStyle(
-                    color: Color(0xFF0F172A),
+                    color: EfataPalette.ink,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
@@ -561,7 +560,7 @@ class _InfoPanel extends StatelessWidget {
                 Text(
                   body,
                   style: const TextStyle(
-                    color: Color(0xFF64748B),
+                    color: EfataPalette.textSubtle,
                     height: 1.35,
                   ),
                 ),

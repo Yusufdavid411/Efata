@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:google_navigation_flutter/google_navigation_flutter.dart';
 import 'package:logistics_app/core/services/efata_api_client.dart';
 import 'package:logistics_app/core/services/location_service.dart';
@@ -123,11 +124,11 @@ class _DriverVoiceNavigationScreenState
         'EFATA voice navigation',
         'EFATA',
         uiParams: const TermsAndConditionsUIParams(
-          backgroundColor: Colors.white,
-          titleColor: Color(0xFF0F766E),
-          mainTextColor: Color(0xFF334155),
-          acceptButtonTextColor: Color(0xFF0F766E),
-          cancelButtonTextColor: Color(0xFFDC2626),
+          backgroundColor: EfataPalette.white,
+          titleColor: EfataPalette.brandAccent,
+          mainTextColor: EfataPalette.inkMuted,
+          acceptButtonTextColor: EfataPalette.brandAccent,
+          cancelButtonTextColor: EfataPalette.error,
         ),
       );
     } finally {
@@ -279,7 +280,7 @@ class _DriverVoiceNavigationScreenState
     final selected = await showModalBottomSheet<MapType>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (context) {
         return SafeArea(
           child: Padding(
@@ -291,7 +292,7 @@ class _DriverVoiceNavigationScreenState
                 const Text(
                   'Map Type',
                   style: TextStyle(
-                    color: Color(0xFF0F172A),
+                    color: EfataPalette.ink,
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
                   ),
@@ -406,7 +407,7 @@ class _DriverVoiceNavigationScreenState
     final action = await showModalBottomSheet<_NavigationExitAction>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (context) => const _NavigationExitSheet(),
     );
 
@@ -523,7 +524,7 @@ class _DriverVoiceNavigationScreenState
         if (!didPop) unawaited(_handleCloseRequest());
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFF6F8FC),
+        backgroundColor: EfataPalette.surfaceBlueGray,
         body: Stack(
           children: [
             Positioned.fill(
@@ -653,7 +654,7 @@ class _VoiceNavigationSetupView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ColoredBox(
-      color: const Color(0xFFF6F8FC),
+      color: EfataPalette.surfaceBlueGray,
       child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(22, 28, 22, 22),
@@ -664,12 +665,12 @@ class _VoiceNavigationSetupView extends StatelessWidget {
                 width: 58,
                 height: 58,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFFDF6),
+                  color: EfataPalette.mintSurface,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: const Icon(
                   Icons.navigation_rounded,
-                  color: Color(0xFF0F766E),
+                  color: EfataPalette.brandAccent,
                   size: 30,
                 ),
               ),
@@ -677,7 +678,7 @@ class _VoiceNavigationSetupView extends StatelessWidget {
               const Text(
                 'Voice Navigation',
                 style: TextStyle(
-                  color: Color(0xFF0F172A),
+                  color: EfataPalette.ink,
                   fontSize: 28,
                   fontWeight: FontWeight.w900,
                 ),
@@ -688,7 +689,7 @@ class _VoiceNavigationSetupView extends StatelessWidget {
                     ? 'Please accept the required Google notice to start turn-by-turn guidance.'
                     : 'Preparing the route and voice guidance for this delivery.',
                 style: const TextStyle(
-                  color: Color(0xFF64748B),
+                  color: EfataPalette.textSubtle,
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                   height: 1.35,
@@ -699,12 +700,12 @@ class _VoiceNavigationSetupView extends StatelessWidget {
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: EfataPalette.white,
                   borderRadius: BorderRadius.circular(22),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: EfataPalette.outline),
                   boxShadow: const [
                     BoxShadow(
-                      color: Color(0x140F172A),
+                      color: EfataPalette.shadowLight,
                       blurRadius: 16,
                       offset: Offset(0, 6),
                     ),
@@ -750,7 +751,7 @@ class _VoiceNavigationSetupView extends StatelessWidget {
                           ? 'Waiting for acceptance'
                           : 'Preparing navigation',
                       style: const TextStyle(
-                        color: Color(0xFF0F766E),
+                        color: EfataPalette.brandAccent,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -785,10 +786,10 @@ class _SetupStep extends StatelessWidget {
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: const Color(0xFFEFFDF6),
+            color: EfataPalette.mintSurface,
             borderRadius: BorderRadius.circular(14),
           ),
-          child: Icon(icon, color: const Color(0xFF0F766E), size: 22),
+          child: Icon(icon, color: EfataPalette.brandAccent, size: 22),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -798,7 +799,7 @@ class _SetupStep extends StatelessWidget {
               Text(
                 title,
                 style: const TextStyle(
-                  color: Color(0xFF0F172A),
+                  color: EfataPalette.ink,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -806,7 +807,7 @@ class _SetupStep extends StatelessWidget {
               Text(
                 body,
                 style: const TextStyle(
-                  color: Color(0xFF64748B),
+                  color: EfataPalette.textSubtle,
                   fontWeight: FontWeight.w600,
                   height: 1.25,
                 ),
@@ -834,7 +835,7 @@ class _NavigationExitSheet extends StatelessWidget {
             const Text(
               'Voice Navigation',
               style: TextStyle(
-                color: Color(0xFF0F172A),
+                color: EfataPalette.ink,
                 fontSize: 22,
                 fontWeight: FontWeight.w900,
               ),
@@ -843,7 +844,7 @@ class _NavigationExitSheet extends StatelessWidget {
             const Text(
               'Do you want EFATA to keep giving directions in the background?',
               style: TextStyle(
-                color: Color(0xFF64748B),
+                color: EfataPalette.textSubtle,
                 fontWeight: FontWeight.w700,
                 height: 1.35,
               ),
@@ -883,12 +884,12 @@ class _RoundMapButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: EfataPalette.white,
       elevation: 4,
       shape: const CircleBorder(),
       child: IconButton(
         tooltip: tooltip,
-        icon: Icon(icon, color: const Color(0xFF0F172A)),
+        icon: Icon(icon, color: EfataPalette.ink),
         onPressed: onPressed,
       ),
     );
@@ -909,15 +910,15 @@ class _VoiceMapControlButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = attention
-        ? const Color(0xFFDC2626)
+        ? EfataPalette.error
         : active
-        ? const Color(0xFF0F766E)
-        : const Color(0xFF0F172A);
+        ? EfataPalette.brandAccent
+        : EfataPalette.ink;
 
     return Tooltip(
       message: 'Voice navigation',
       child: Material(
-        color: Colors.white,
+        color: EfataPalette.white,
         elevation: 4,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
@@ -969,12 +970,10 @@ class _NavigationMapTypeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isSelected
-        ? const Color(0xFF0F766E)
-        : const Color(0xFF334155);
+    final color = isSelected ? EfataPalette.brandAccent : EfataPalette.inkMuted;
 
     return Material(
-      color: isSelected ? const Color(0xFFEFFDF6) : Colors.transparent,
+      color: isSelected ? EfataPalette.mintSurface : EfataPalette.transparent,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -994,7 +993,7 @@ class _NavigationMapTypeTile extends StatelessWidget {
               if (isSelected)
                 const Icon(
                   Icons.check_circle_rounded,
-                  color: Color(0xFF16A34A),
+                  color: EfataPalette.success,
                 ),
             ],
           ),
@@ -1054,11 +1053,11 @@ class _VoiceNavigationPanel extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: EfataPalette.white,
         borderRadius: BorderRadius.circular(24),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x330F172A),
+            color: EfataPalette.shadowMedium,
             blurRadius: 22,
             offset: Offset(0, 8),
           ),
@@ -1077,8 +1076,8 @@ class _VoiceNavigationPanel extends StatelessWidget {
                   height: 40,
                   decoration: BoxDecoration(
                     color: routeFailed
-                        ? const Color(0xFFFFEBEE)
-                        : const Color(0xFFEFFDF6),
+                        ? EfataPalette.pinkErrorSurface
+                        : EfataPalette.mintSurface,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(
@@ -1086,8 +1085,8 @@ class _VoiceNavigationPanel extends StatelessWidget {
                         ? Icons.warning_amber_rounded
                         : Icons.volume_up_rounded,
                     color: routeFailed
-                        ? const Color(0xFFDC2626)
-                        : const Color(0xFF0F766E),
+                        ? EfataPalette.error
+                        : EfataPalette.brandAccent,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1098,7 +1097,7 @@ class _VoiceNavigationPanel extends StatelessWidget {
                       Text(
                         guidanceRunning ? 'Voice Navigation' : 'Navigation',
                         style: const TextStyle(
-                          color: Color(0xFF0F172A),
+                          color: EfataPalette.ink,
                           fontSize: 18,
                           fontWeight: FontWeight.w900,
                         ),
@@ -1109,7 +1108,7 @@ class _VoiceNavigationPanel extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF64748B),
+                          color: EfataPalette.textSubtle,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1176,8 +1175,8 @@ class _VoiceNavigationPanel extends StatelessWidget {
                   child: ElevatedButton.icon(
                     onPressed: isStopping ? null : onStop,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFDC2626),
-                      foregroundColor: Colors.white,
+                      backgroundColor: EfataPalette.error,
+                      foregroundColor: EfataPalette.white,
                     ),
                     icon: Icon(
                       isStopping
@@ -1233,9 +1232,9 @@ class _CompactVoiceNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: EfataPalette.white,
       elevation: 10,
-      shadowColor: const Color(0x330F172A),
+      shadowColor: EfataPalette.shadowMedium,
       borderRadius: BorderRadius.circular(22),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
@@ -1245,12 +1244,12 @@ class _CompactVoiceNavigationBar extends StatelessWidget {
               width: 42,
               height: 42,
               decoration: BoxDecoration(
-                color: const Color(0xFFEFFDF6),
+                color: EfataPalette.mintSurface,
                 borderRadius: BorderRadius.circular(15),
               ),
               child: const Icon(
                 Icons.volume_up_rounded,
-                color: Color(0xFF0F766E),
+                color: EfataPalette.brandAccent,
               ),
             ),
             const SizedBox(width: 10),
@@ -1269,7 +1268,7 @@ class _CompactVoiceNavigationBar extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: Color(0xFF0F172A),
+                          color: EfataPalette.ink,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -1279,7 +1278,7 @@ class _CompactVoiceNavigationBar extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF64748B),
+                          color: EfataPalette.textSubtle,
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                         ),
@@ -1300,10 +1299,10 @@ class _CompactVoiceNavigationBar extends StatelessWidget {
               tooltip: 'Stop navigation',
               onPressed: isStopping ? null : onStop,
               style: IconButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626),
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: const Color(0xFFE5E7EB),
-                disabledForegroundColor: const Color(0xFF94A3B8),
+                backgroundColor: EfataPalette.error,
+                foregroundColor: EfataPalette.white,
+                disabledBackgroundColor: EfataPalette.borderNeutral,
+                disabledForegroundColor: EfataPalette.muted,
               ),
               icon: Icon(
                 isStopping
@@ -1341,18 +1340,18 @@ class _MetricPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
+        color: EfataPalette.surfaceMuted,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 15, color: const Color(0xFF475569)),
+          Icon(icon, size: 15, color: EfataPalette.textSecondary),
           const SizedBox(width: 5),
           Text(
             value,
             style: const TextStyle(
-              color: Color(0xFF334155),
+              color: EfataPalette.inkMuted,
               fontSize: 12,
               fontWeight: FontWeight.w900,
             ),
@@ -1384,7 +1383,7 @@ class _TinyRouteLine extends StatelessWidget {
             child: SizedBox(
               height: 16,
               child: VerticalDivider(
-                color: Color(0xFF94A3B8),
+                color: EfataPalette.muted,
                 thickness: 2,
                 width: 14,
               ),
@@ -1407,7 +1406,7 @@ class _RouteStop extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, color: const Color(0xFF0F766E), size: 24),
+        Icon(icon, color: EfataPalette.brandAccent, size: 24),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
@@ -1415,7 +1414,7 @@ class _RouteStop extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(
-              color: Color(0xFF0F172A),
+              color: EfataPalette.ink,
               fontWeight: FontWeight.w800,
             ),
           ),

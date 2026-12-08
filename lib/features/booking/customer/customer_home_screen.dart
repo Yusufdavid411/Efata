@@ -26,42 +26,55 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   };
 
   Widget dashboardTab() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Stack(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
-          child: ListView(
-            padding: const EdgeInsets.only(bottom: 88),
-            children: [
-              Text(
-                'Send a delivery',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 12),
-              CustomerPrimaryAction(
-                onPressed: () => setState(() => currentIndex = 1),
-              ),
-              const SizedBox(height: 8),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.calendar_month_outlined),
-                  title: const Text('Schedule pickup'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          const SimpleOrderForm(scheduleOnOpen: true),
+        Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 660),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 100),
+              children: [
+                Card(
+                  color: colors.surfaceContainerLow,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Send a delivery',
+                          style: theme.textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 16),
+                        CustomerPrimaryAction(
+                          onPressed: () => setState(() => currentIndex = 1),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          label: const Text('Schedule pickup'),
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const SimpleOrderForm(scheduleOnOpen: true),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              ActiveDeliverySection(
-                onOpenOrders: () => setState(() => currentIndex = 2),
-              ),
-              const SizedBox(height: 20),
-              const CustomerSummaryCard(),
-            ],
+                const SizedBox(height: 24),
+                ActiveDeliverySection(
+                  onOpenOrders: () => setState(() => currentIndex = 2),
+                ),
+                const SizedBox(height: 24),
+                const CustomerSummaryCard(),
+              ],
+            ),
           ),
         ),
         const AIFloatingButton(),

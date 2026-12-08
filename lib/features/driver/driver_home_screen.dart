@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:logistics_app/core/services/app_notification_banner_service.dart';
@@ -313,10 +314,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     if (approved) return const SizedBox.shrink();
 
     final color = approved
-        ? Colors.green
+        ? EfataPalette.successSwatch
         : status == 'pending'
-        ? Colors.orange
-        : Colors.red;
+        ? EfataPalette.warningSwatch
+        : EfataPalette.errorSwatch;
     final title = !profileCompleted
         ? 'Complete driver profile'
         : status == 'pending'
@@ -331,7 +332,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Material(
-        color: Colors.transparent,
+        color: EfataPalette.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: !profileCompleted
@@ -377,7 +378,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       Text(
                         message,
                         style: const TextStyle(
-                          color: Color(0xFF475569),
+                          color: EfataPalette.textSecondary,
                           height: 1.35,
                         ),
                       ),

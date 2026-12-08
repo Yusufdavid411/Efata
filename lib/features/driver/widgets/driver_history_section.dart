@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 import '../../../core/models/efata_api_models.dart';
 import '../../../core/services/efata_api_client.dart';
@@ -69,7 +70,7 @@ class _ApiDriverHistorySectionState extends State<_ApiDriverHistorySection> {
             icon: Icons.error_outline_rounded,
             title: 'Recent jobs could not load',
             message: 'Check your connection and try again.',
-            tone: Colors.red,
+            tone: EfataPalette.error,
           );
         }
 
@@ -93,7 +94,7 @@ class _ApiDriverHistorySectionState extends State<_ApiDriverHistorySection> {
                     child: Text(
                       'Recent Jobs',
                       style: TextStyle(
-                        color: Color(0xFF0F172A),
+                        color: EfataPalette.ink,
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
                       ),
@@ -103,7 +104,7 @@ class _ApiDriverHistorySectionState extends State<_ApiDriverHistorySection> {
                     Text(
                       '${completed.length} completed',
                       style: const TextStyle(
-                        color: Color(0xFF64748B),
+                        color: EfataPalette.textSubtle,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -164,7 +165,7 @@ class _RecentJobCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xFFE2E8F0)),
+        side: const BorderSide(color: EfataPalette.outline),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -177,12 +178,12 @@ class _RecentJobCard extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFFDF6),
+                  color: EfataPalette.mintSurface,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Icon(
                   Icons.check_circle_outline_rounded,
-                  color: Color(0xFF0F766E),
+                  color: EfataPalette.brandAccent,
                 ),
               ),
               const SizedBox(width: 12),
@@ -195,7 +196,7 @@ class _RecentJobCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFF0F172A),
+                        color: EfataPalette.ink,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -205,7 +206,7 @@ class _RecentJobCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFF64748B),
+                        color: EfataPalette.textSubtle,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -213,7 +214,7 @@ class _RecentJobCard extends StatelessWidget {
                     const Text(
                       'Completed delivery',
                       style: TextStyle(
-                        color: Color(0xFF0F766E),
+                        color: EfataPalette.brandAccent,
                         fontSize: 12,
                         fontWeight: FontWeight.w900,
                       ),
@@ -222,7 +223,10 @@ class _RecentJobCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8)),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: EfataPalette.muted,
+              ),
             ],
           ),
         ),
@@ -234,7 +238,7 @@ class _RecentJobCard extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (sheetContext) {
         return SafeArea(
           child: Padding(
@@ -246,7 +250,7 @@ class _RecentJobCard extends StatelessWidget {
                 const Text(
                   'Job details',
                   style: TextStyle(
-                    color: Color(0xFF0F172A),
+                    color: EfataPalette.ink,
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
                   ),
@@ -286,7 +290,7 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               label,
               style: const TextStyle(
-                color: Color(0xFF64748B),
+                color: EfataPalette.textSubtle,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -295,7 +299,7 @@ class _DetailRow extends StatelessWidget {
             child: Text(
               value,
               style: const TextStyle(
-                color: Color(0xFF0F172A),
+                color: EfataPalette.ink,
                 fontWeight: FontWeight.w800,
                 height: 1.3,
               ),
@@ -312,7 +316,7 @@ class _HistoryStateCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.message,
-    this.tone = const Color(0xFF0F766E),
+    this.tone = EfataPalette.brandAccent,
     this.isLoading = false,
   });
 
@@ -344,14 +348,14 @@ class _HistoryStateCard extends StatelessWidget {
                   Text(
                     title,
                     style: const TextStyle(
-                      color: Color(0xFF0F172A),
+                      color: EfataPalette.ink,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     message,
-                    style: const TextStyle(color: Color(0xFF64748B)),
+                    style: const TextStyle(color: EfataPalette.textSubtle),
                   ),
                 ],
               ),

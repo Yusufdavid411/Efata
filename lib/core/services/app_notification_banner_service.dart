@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 enum AppToastType { success, error, info }
 
@@ -51,7 +52,7 @@ class AppNotificationBannerService {
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: Material(
-                    color: Colors.transparent,
+                    color: EfataPalette.transparent,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 360),
                       child: Container(
@@ -62,7 +63,7 @@ class AppNotificationBannerService {
                           border: Border.all(color: style.border),
                           boxShadow: const [
                             BoxShadow(
-                              color: Color(0x400F172A),
+                              color: EfataPalette.shadowStrong,
                               blurRadius: 26,
                               offset: Offset(0, 14),
                             ),
@@ -183,30 +184,30 @@ class _ToastStyle {
     switch (type) {
       case AppToastType.success:
         return const _ToastStyle(
-          background: Color(0xFFF0FDF4),
-          border: Color(0xFF86EFAC),
-          iconBackground: Color(0xFFDCFCE7),
-          iconColor: Color(0xFF16A34A),
-          titleColor: Color(0xFF14532D),
-          bodyColor: Color(0xFF166534),
+          background: EfataPalette.successSurface,
+          border: EfataPalette.greenPale,
+          iconBackground: EfataPalette.successContainer,
+          iconColor: EfataPalette.success,
+          titleColor: EfataPalette.greenDark,
+          bodyColor: EfataPalette.successText,
         );
       case AppToastType.error:
         return const _ToastStyle(
-          background: Color(0xFFFEF2F2),
-          border: Color(0xFFFCA5A5),
-          iconBackground: Color(0xFFFEE2E2),
-          iconColor: Color(0xFFDC2626),
-          titleColor: Color(0xFF7F1D1D),
-          bodyColor: Color(0xFF991B1B),
+          background: EfataPalette.errorSurface,
+          border: EfataPalette.errorLight,
+          iconBackground: EfataPalette.errorContainer,
+          iconColor: EfataPalette.error,
+          titleColor: EfataPalette.errorDark,
+          bodyColor: EfataPalette.errorText,
         );
       case AppToastType.info:
         return const _ToastStyle(
-          background: Color(0xFFF0FDFA),
-          border: Color(0xFF99F6E4),
-          iconBackground: Color(0xFFCCFBF1),
-          iconColor: Color(0xFF0F766E),
-          titleColor: Color(0xFF134E4A),
-          bodyColor: Color(0xFF0F766E),
+          background: EfataPalette.tealSurface,
+          border: EfataPalette.tealPale,
+          iconBackground: EfataPalette.tealContainer,
+          iconColor: EfataPalette.brandAccent,
+          titleColor: EfataPalette.tealDark,
+          bodyColor: EfataPalette.brandAccent,
         );
     }
   }

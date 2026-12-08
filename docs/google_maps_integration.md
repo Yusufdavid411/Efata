@@ -53,7 +53,9 @@ or:
 C:\src\flutter\bin\flutter.bat build apk --debug --dart-define=GOOGLE_ROUTES_API_KEY=your_routes_api_key
 ```
 
-If `GOOGLE_ROUTES_API_KEY` is not provided, the map still loads and shows pickup/drop-off markers with a direct fallback line instead of a billed route.
+For Android debug builds only, set `GOOGLE_ROUTES_ANDROID_DEBUG_API_KEY` in `android/local.properties` to use a separate Routes API key. The debug setting is ignored by release builds.
+
+If Routes API returns no road route, the map still shows pickup and drop-off pins and reports that the road route is unavailable.
 
 ## Android Configuration
 

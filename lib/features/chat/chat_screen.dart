@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 import '../../core/models/efata_api_models.dart';
 import '../../core/services/app_notification_banner_service.dart';
@@ -139,12 +140,12 @@ class _ChatScreenState extends State<ChatScreen> {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              color: const Color(0xFFF1F5F9),
+              color: EfataPalette.surfaceMuted,
               child: const Text(
                 'This delivery has ended. The conversation is read-only.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Color(0xFF475569),
+                  color: EfataPalette.textSecondary,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -204,8 +205,8 @@ class _ChatScreenState extends State<ChatScreen> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
         decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+          color: EfataPalette.white,
+          border: Border(top: BorderSide(color: EfataPalette.outline)),
         ),
         child: Row(
           children: [
@@ -262,10 +263,10 @@ class _ApiMessageBubble extends StatelessWidget {
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            color: isMine ? const Color(0xFF0F766E) : Colors.white,
+            color: isMine ? EfataPalette.brandAccent : EfataPalette.white,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: isMine ? const Color(0xFF0F766E) : const Color(0xFFE2E8F0),
+              color: isMine ? EfataPalette.brandAccent : EfataPalette.outline,
             ),
           ),
           child: Column(
@@ -274,7 +275,7 @@ class _ApiMessageBubble extends StatelessWidget {
               Text(
                 message.body,
                 style: TextStyle(
-                  color: isMine ? Colors.white : const Color(0xFF0F172A),
+                  color: isMine ? EfataPalette.white : EfataPalette.ink,
                   height: 1.35,
                   fontWeight: FontWeight.w600,
                 ),
@@ -286,7 +287,9 @@ class _ApiMessageBubble extends StatelessWidget {
                   time,
                 ].where((item) => item.isNotEmpty).join(' - '),
                 style: TextStyle(
-                  color: isMine ? Colors.white70 : const Color(0xFF64748B),
+                  color: isMine
+                      ? EfataPalette.whiteMuted
+                      : EfataPalette.textSubtle,
                   fontSize: 11,
                   fontWeight: FontWeight.w700,
                 ),

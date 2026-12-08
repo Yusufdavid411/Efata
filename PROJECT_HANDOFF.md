@@ -193,10 +193,22 @@ rejects unavailable addresses, asks Supabase Auth to send confirmation, and
 keeps the stored profile email unchanged until the identity provider reports the
 new verified address. The backend release does not include local mobile UI edits.
 
-Local backend suite covers request and sync behavior with a mocked identity
-provider. Still verify the Vercel production deployment and complete the flow
-with an approved test account and inboxes. Do not change a real customer's
-account to test it.
+The initial backend release deployed, and a controlled email-change request
+delivered a message, but the default link sent the browser to localhost. Use
+`backend/supabase/change-email.html` for the matching Supabase Auth **Change
+email address** template only after the backend landing page is live. The page
+handles the first-of-two confirmations without falsely reporting success.
+Leave secure email change enabled and do not change the global Site URL or
+other templates as part of this rollout. Request fresh links after the template
+is updated; previously sent links do not change. Verify the entire flow with
+approved test inboxes and check Profile Info after both confirmations.
+
+A controlled email change on the initial deployment succeeded after manual
+refresh. This release adds automatic profile refresh, photo editing inside
+Profile Info, and an explicit prompt before sending the two confirmations.
+It also includes pending app design, Android and navigation changes, and fixes
+the compact login overflow found by the full suite. The isolated release passed
+26 Flutter and 19 backend tests. Tool-generated lock/config edits are excluded.
 
 ## Keeping this current
 

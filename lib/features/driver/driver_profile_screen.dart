@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:logistics_app/core/services/efata_api_client.dart';
 import 'package:logistics_app/core/models/efata_api_models.dart';
 import 'package:image_picker/image_picker.dart';
@@ -52,7 +53,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     _refreshing = true;
     try {
       final result = await EfataApiClient.instance.getMe();
-      if (mounted) setState(() => _profile = Future.value(result));
+      if (mounted)
+        setState(() {
+          _profile = Future.value(result);
+        });
     } catch (_) {
       // Keep the last successful view during a temporary connection failure.
     } finally {
@@ -66,11 +70,16 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     super.dispose();
   }
 
-  void _reload() => setState(() => _profile = EfataApiClient.instance.getMe());
+  void _reload() => setState(() {
+    _profile = EfataApiClient.instance.getMe();
+  });
 
   Future<void> _save(Map<String, String> values) async {
     final updated = await EfataApiClient.instance.updateProfile(values);
-    if (mounted) setState(() => _profile = Future.value(updated));
+    if (mounted)
+      setState(() {
+        _profile = Future.value(updated);
+      });
   }
 
   Future<void> uploadProfilePicture() async {
@@ -271,7 +280,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
   Future<void> confirmLogout() async {
     final shouldLogout = await showModalBottomSheet<bool>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (sheetContext) => Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -285,13 +294,13 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
             const SizedBox(height: 8),
             const Text(
               'You will stop receiving delivery requests after logging out.',
-              style: TextStyle(color: Color(0xFF64748B), height: 1.35),
+              style: TextStyle(color: EfataPalette.textSubtle, height: 1.35),
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626),
-                foregroundColor: Colors.white,
+                backgroundColor: EfataPalette.error,
+                foregroundColor: EfataPalette.white,
               ),
               onPressed: () => Navigator.pop(sheetContext, true),
               icon: const Icon(Icons.logout_rounded),
@@ -367,10 +376,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
             ? 'Your documents were received. Allow 24 to 48 hours for review.'
             : 'Driver approval is required before receiving jobs.';
         final statusColor = isVerified
-            ? const Color(0xFF16A34A)
+            ? EfataPalette.success
             : verificationStatus == 'pending'
-            ? const Color(0xFFD97706)
-            : const Color(0xFFDC2626);
+            ? EfataPalette.warning
+            : EfataPalette.error;
         final statusIcon = isVerified
             ? Icons.verified_rounded
             : verificationStatus == 'pending'
@@ -412,7 +421,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                             Text(
                               statusMessage,
                               style: const TextStyle(
-                                color: Color(0xFF64748B),
+                                color: EfataPalette.textSubtle,
                                 height: 1.35,
                               ),
                             ),
@@ -431,7 +440,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                   const SizedBox(height: 10),
                   const Text(
                     'Your editable driver profile will open after this setup is submitted.',
-                    style: TextStyle(color: Color(0xFF64748B), height: 1.35),
+                    style: TextStyle(
+                      color: EfataPalette.textSubtle,
+                      height: 1.35,
+                    ),
                   ),
                 ],
               ),
@@ -469,13 +481,13 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                                     width: 22,
                                     height: 22,
                                     child: CircularProgressIndicator(
-                                      color: Colors.white,
+                                      color: EfataPalette.white,
                                       strokeWidth: 2,
                                     ),
                                   )
                                 : const Icon(
                                     Icons.camera_alt,
-                                    color: Colors.white,
+                                    color: EfataPalette.white,
                                   ),
                             onPressed: isUploading
                                 ? null
@@ -694,7 +706,7 @@ class _ProfileActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      leading: Icon(icon, color: const Color(0xFF0F766E)),
+      leading: Icon(icon, color: EfataPalette.brandAccent),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
       subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: const Icon(Icons.chevron_right_rounded),
@@ -711,7 +723,7 @@ class _LogoutTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFFFF1F2),
+      color: EfataPalette.roseErrorSurface,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -720,7 +732,7 @@ class _LogoutTile extends StatelessWidget {
           padding: EdgeInsets.all(16),
           child: Row(
             children: [
-              Icon(Icons.logout_rounded, color: Color(0xFFDC2626)),
+              Icon(Icons.logout_rounded, color: EfataPalette.error),
               SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -729,19 +741,19 @@ class _LogoutTile extends StatelessWidget {
                     Text(
                       'Logout',
                       style: TextStyle(
-                        color: Color(0xFFB91C1C),
+                        color: EfataPalette.errorStrong,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
                     SizedBox(height: 3),
                     Text(
                       'Stop receiving jobs on this device',
-                      style: TextStyle(color: Color(0xFF64748B)),
+                      style: TextStyle(color: EfataPalette.textSubtle),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: Color(0xFFDC2626)),
+              Icon(Icons.chevron_right_rounded, color: EfataPalette.error),
             ],
           ),
         ),

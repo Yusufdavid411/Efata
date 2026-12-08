@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/models/efata_api_models.dart';
@@ -159,7 +160,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
     final shouldReject = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (sheetContext) {
         return SafeArea(
           child: Padding(
@@ -174,12 +175,12 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFF7ED),
+                        color: EfataPalette.orangeSurface,
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: const Icon(
                         Icons.block_rounded,
-                        color: Color(0xFFEA580C),
+                        color: EfataPalette.orange,
                       ),
                     ),
                     const SizedBox(width: 14),
@@ -190,7 +191,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                           Text(
                             'Reject this delivery?',
                             style: TextStyle(
-                              color: Color(0xFF0F172A),
+                              color: EfataPalette.ink,
                               fontSize: 20,
                               fontWeight: FontWeight.w900,
                             ),
@@ -199,7 +200,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                           Text(
                             'This delivery will be removed from your available jobs. You may not see it again.',
                             style: TextStyle(
-                              color: Color(0xFF64748B),
+                              color: EfataPalette.textSubtle,
                               height: 1.35,
                             ),
                           ),
@@ -212,8 +213,8 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                 ElevatedButton.icon(
                   onPressed: () => Navigator.pop(sheetContext, true),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFDC2626),
-                    foregroundColor: Colors.white,
+                    backgroundColor: EfataPalette.error,
+                    foregroundColor: EfataPalette.white,
                   ),
                   icon: const Icon(Icons.block_rounded),
                   label: const Text('Reject Delivery'),
@@ -256,7 +257,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       showDragHandle: true,
       builder: (sheetContext) {
         return SafeArea(
@@ -272,7 +273,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                         child: Text(
                           'Route preview',
                           style: TextStyle(
-                            color: Color(0xFF0F172A),
+                            color: EfataPalette.ink,
                             fontSize: 18,
                             fontWeight: FontWeight.w900,
                           ),
@@ -304,8 +305,10 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
                   decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+                    color: EfataPalette.white,
+                    border: Border(
+                      top: BorderSide(color: EfataPalette.outline),
+                    ),
                   ),
                   child: Column(
                     children: [
@@ -367,12 +370,12 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                   width: 42,
                   height: 42,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFFDF6),
+                    color: EfataPalette.mintSurface,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: const Icon(
                     Icons.local_shipping_outlined,
-                    color: Color(0xFF0F766E),
+                    color: EfataPalette.brandAccent,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -385,7 +388,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF0F172A),
+                          color: EfataPalette.ink,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -393,7 +396,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                         padding: EdgeInsets.symmetric(vertical: 5),
                         child: Icon(
                           Icons.arrow_downward_rounded,
-                          color: Color(0xFF94A3B8),
+                          color: EfataPalette.muted,
                           size: 17,
                         ),
                       ),
@@ -402,7 +405,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF0F172A),
+                          color: EfataPalette.ink,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -417,7 +420,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                color: Color(0xFF475569),
+                color: EfataPalette.textSecondary,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -430,18 +433,18 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
                   _JobChip(
                     icon: Icons.event_outlined,
                     label: 'Pickup: $pickupTime',
-                    tone: const Color(0xFF0F766E),
+                    tone: EfataPalette.brandAccent,
                   ),
                 _JobChip(
                   icon: Icons.payments_outlined,
                   label: formatPrice(price),
-                  tone: const Color(0xFF16A34A),
+                  tone: EfataPalette.success,
                 ),
                 if (vehicleType != null && vehicleType.isNotEmpty)
                   _JobChip(
                     icon: Icons.local_shipping_outlined,
                     label: vehicleType,
-                    tone: const Color(0xFF475569),
+                    tone: EfataPalette.textSecondary,
                   ),
                 if (pickupPoint != null && dropoffPoint != null)
                   _RouteEtaChipGroup(
@@ -570,13 +573,13 @@ class _AvailableJobsError extends StatelessWidget {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFEF2F2),
+        color: EfataPalette.errorSurface,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFECACA)),
+        border: Border.all(color: EfataPalette.errorContainerStrong),
       ),
       child: Row(
         children: [
-          const Icon(Icons.cloud_off_rounded, color: Color(0xFFDC2626)),
+          const Icon(Icons.cloud_off_rounded, color: EfataPalette.error),
           const SizedBox(width: 10),
           const Expanded(
             child: Text(
@@ -646,14 +649,14 @@ class _RouteEtaChipGroup extends StatelessWidget {
               label: toPickup == null
                   ? 'Pickup ETA pending'
                   : 'Pickup ${_formatDuration(toPickup.durationMinutes)}',
-              tone: const Color(0xFF2563EB),
+              tone: EfataPalette.info,
             ),
             _JobChip(
               icon: Icons.route_outlined,
               label: toDropoff == null
                   ? 'Trip ETA pending'
                   : 'Trip ${_formatDuration(toDropoff.durationMinutes)}',
-              tone: const Color(0xFF7C3AED),
+              tone: EfataPalette.violet,
             ),
           ],
         );
@@ -710,7 +713,7 @@ class _PreviewRouteRow extends StatelessWidget {
       children: [
         Icon(
           label == 'Pickup' ? Icons.inventory_2_outlined : Icons.flag_outlined,
-          color: const Color(0xFF0F766E),
+          color: EfataPalette.brandAccent,
           size: 19,
         ),
         const SizedBox(width: 10),
@@ -721,7 +724,7 @@ class _PreviewRouteRow extends StatelessWidget {
               Text(
                 label,
                 style: const TextStyle(
-                  color: Color(0xFF64748B),
+                  color: EfataPalette.textSubtle,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
@@ -731,7 +734,7 @@ class _PreviewRouteRow extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: Color(0xFF0F172A),
+                  color: EfataPalette.ink,
                   fontWeight: FontWeight.w800,
                 ),
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_corners.dart';
 
 class CustomerPrimaryAction extends StatelessWidget {
   final VoidCallback onPressed;
@@ -11,7 +12,7 @@ class CustomerPrimaryAction extends StatelessWidget {
     final colors = theme.colorScheme;
     return Material(
       color: colors.primary,
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: EfataCorners.control,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onPressed,

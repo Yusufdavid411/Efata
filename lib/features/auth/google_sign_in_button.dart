@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_corners.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../core/services/account_access_service.dart';
@@ -166,9 +168,9 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
           : Image.asset('assets/auth/google-logo.png', width: 20, height: 20),
       label: Text(_busy ? 'Connecting...' : 'Continue with Google'),
       style: OutlinedButton.styleFrom(
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF142520),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        backgroundColor: EfataPalette.white,
+        foregroundColor: EfataPalette.greenBlack,
+        shape: RoundedRectangleBorder(borderRadius: EfataCorners.control),
       ),
     ),
   );

@@ -1,29 +1,27 @@
 import 'package:flutter/material.dart';
+import 'efata_corners.dart';
+import 'efata_palette.dart';
 
 class EfataTheme {
-  static const _accent = Color(
-    int.fromEnvironment('EFATA_ACCENT_ARGB', defaultValue: 0xFF2356A8),
-  );
-
   static ThemeData build(Brightness brightness) {
     final light = brightness == Brightness.light;
     final scheme = ColorScheme.fromSeed(
-      seedColor: _accent,
+      seedColor: EfataPalette.brandAccent,
       brightness: brightness,
-      surface: light ? Colors.white : const Color(0xFF191D24),
+      surface: light ? EfataPalette.white : EfataPalette.darkSurface,
     );
     final base = ThemeData(colorScheme: scheme, useMaterial3: true);
     final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: EfataCorners.control,
       borderSide: BorderSide(color: scheme.outlineVariant),
     );
     final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: EfataCorners.control,
     );
     return base.copyWith(
       scaffoldBackgroundColor: light
-          ? const Color(0xFFF7F8FA)
-          : const Color(0xFF13161B),
+          ? EfataPalette.lightBackground
+          : EfataPalette.darkBackground,
       textTheme: base.textTheme.copyWith(
         titleLarge: base.textTheme.titleLarge?.copyWith(
           fontWeight: FontWeight.w700,
@@ -38,7 +36,7 @@ class EfataTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
         foregroundColor: scheme.onSurface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: EfataPalette.transparent,
         elevation: 0,
         centerTitle: false,
         titleTextStyle: base.textTheme.titleLarge?.copyWith(
@@ -52,9 +50,15 @@ class EfataTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: EfataCorners.card,
           side: BorderSide(color: scheme.outlineVariant),
         ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        shape: RoundedRectangleBorder(borderRadius: EfataCorners.sheet),
+      ),
+      dialogTheme: const DialogThemeData(
+        shape: RoundedRectangleBorder(borderRadius: EfataCorners.card),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
