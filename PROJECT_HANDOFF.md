@@ -7,16 +7,18 @@ details. Keep production status and device-test evidence distinct.
 ## Current baseline
 
 - **Mobile and API:** [Yusufdavid411/Efata](https://github.com/Yusufdavid411/Efata),
-  branch `master`. The last functional baseline for this handoff is
-  `d9f1090be677b9ccf9b0d6d868cf5cd5635392ff` (November 19, 2026), which shipped the
-  source for the driver and passenger redesign. This is a source baseline, not a
-  claim that the latest APK was installed or that an iOS build exists.
+  branch `master`. The latest functional source baseline is `4e97bf9`
+  (December 8, 2026). Its `backend/` deployed on Vercel and serves
+  [api.efata.io](https://api.efata.io). GitHub source and a Vercel deployment
+  do not update installed phone apps. The debug app was checked on the Pixel
+  emulator; no iOS release or updated physical-device installation was verified.
+- **Website:** [Yusufdavid411/efata-website](https://github.com/Yusufdavid411/efata-website),
+  a separate repository and Vercel project. The mobile/API push does not change it.
 - **Admin:** [Yusufdavid411/Efata-Admin](https://github.com/Yusufdavid411/Efata-Admin),
   branch `main`, deployed separately at [admin.efata.io](https://admin.efata.io).
-  Mobile and admin use [api.efata.io](https://api.efata.io). An app repo push does
-  not change admin source; a phone receives new app code only through a new build.
-- **Next task:** Install the redesign on Android and run the two-role verification
-  below. Do not redo the redesign or replace working services based on old screenshots.
+  Mobile and admin share the Efata API.
+- **Next checks:** Retest fresh emails after the send limit clears, then verify
+  Android road routing with a real two-role trip and a configured Maps/Routes build.
 
 ## What we are building
 
@@ -186,29 +188,74 @@ commit secrets, account records, or historical data exports.
    that a chat alert does not replay after completion or relogin. Keep iOS,
    final brand colors, card/wallet, and remote push separate from this baseline.
 
-## December 8 customer email-change verification
+## December 8 release: verified changes and decisions
 
-The app requests an email change via authenticated `PATCH /api/me`. The backend
-rejects unavailable addresses, asks Supabase Auth to send confirmation, and
-keeps the stored profile email unchanged until the identity provider reports the
-new verified address. The backend release does not include local mobile UI edits.
+### Mobile design and profile
 
-The initial backend release deployed, and a controlled email-change request
-delivered a message, but the default link sent the browser to localhost. Use
-`backend/supabase/change-email.html` for the matching Supabase Auth **Change
-email address** template only after the backend landing page is live. The page
-handles the first-of-two confirmations without falsely reporting success.
-Leave secure email change enabled and do not change the global Site URL or
-other templates as part of this rollout. Request fresh links after the template
-is updated; previously sent links do not change. Verify the entire flow with
-approved test inboxes and check Profile Info after both confirmations.
+- Use the shared [palette](lib/shared/theme/efata_palette.dart) and
+  [corner styles](lib/shared/theme/efata_corners.dart) rather than repeating
+  display values. Keep passenger and driver dashboards organized around their
+  main actions. Use a floating robot icon instead of a literal “AI” badge;
+  that icon marks the assistant entry, not additional AI capabilities.
+- Keep the EFATA sign-in heading centered, Google above email sign-in, and
+  sign-in controls scrollable on short screens. Signup and role selection
+  were refreshed without changing the account-role boundary.
+- Profile Info shows the round avatar and registered name, uses the existing
+  camera/gallery action, and fetches the current record on opening or manual
+  refresh. Name saves update both views. The camera/gallery choice was tested;
+  successful live photo upload was not independently verified in this release.
 
-A controlled email change on the initial deployment succeeded after manual
-refresh. This release adds automatic profile refresh, photo editing inside
-Profile Info, and an explicit prompt before sending the two confirmations.
-It also includes pending app design, Android and navigation changes, and fixes
-the compact login overflow found by the full suite. The isolated release passed
-26 Flutter and 19 backend tests. Tool-generated lock/config edits are excluded.
+### Road routing and navigation
+
+- The [shared live map](lib/shared/widgets/app_live_map.dart) requests the
+  pickup-to-drop-off road route and a separate live driver-to-next-stop route.
+  Before pickup, the next stop is pickup; once underway it is drop-off. The
+  [driver navigation view](lib/features/driver/driver_voice_navigation_screen.dart)
+  supplies the pickup and drop-off waypoints as appropriate. Do not substitute
+  a straight line and present it as a road route. Show unavailable when Google
+  does not return one, and label approximate ETA honestly.
+- Keep distinct pickup, drop-off, and live position indicators. The exact
+  animated 3D car from the consumer Google Maps app is **not** a delivered
+  asset; use SDK-supported position indicators and marker fallbacks. Verify
+  real movement, both route legs, ETA and voice on a live controlled trip.
+
+### Email change and production verification
+
+1. After entering a new address, the passenger sees both addresses and an
+   explicit **Send confirmation emails** action. Cancel sends nothing; repeat
+   taps while sending do not start another request.
+2. Authenticated `PATCH /api/me` requests confirmation through Supabase Auth.
+   Keep the current address until Auth reports the verified new one. Preserve
+   secure email change: both old and new inboxes must approve.
+3. The production **Change email address** template was saved and reloaded in
+   Supabase. It has a short sentence naming the new address, the **Confirm new
+   email address** link immediately below, and one short safety line. The link
+   targets `https://api.efata.io/confirm-email?flow=email_change` and carries
+   Supabase's one-time token hash. Previously sent emails do not change.
+   The repository's [template source](backend/supabase/change-email.html) is
+   the earlier, longer version with the same link; sync that file with the live
+   copy in a future approved code release. Do not alter global redirect settings
+   or other Auth templates for this flow.
+4. The [landing page](backend/lib/confirm-email.mjs) does not verify on a GET
+   (email scanners may visit links). A deliberate confirmation shows either
+   **One more step** for the other inbox, **Email address updated**, or a useful
+   invalid/expired message. Refresh Profile Info after both confirmations.
+
+**Evidence:** The combined source passed 26 Flutter and 19 backend tests.
+One earlier two-inbox test updated the app after manual refresh even though
+the old landing page went to localhost. The new production route and saved
+template were verified separately. The fresh-template test hit HTTP 429 on
+the send step; the specific Supabase limit and exact reset time are unverified.
+Do not weaken security or spam retries. Confirm delivery to both controlled
+inboxes, the first/second landing states, and automatic refresh before calling
+the new email flow fully verified.
+
+### Roadmap boundaries
+
+The existing [transport roadmap](TRANSPORT_ROADMAP.md) and
+[payment design](PAYMENTS_DESIGN.md) are planning references, not proof of
+merchant, union, or settlement decisions. Do not infer new operating roles,
+money splits, or payment terms from those earlier drafts.
 
 ## Keeping this current
 
