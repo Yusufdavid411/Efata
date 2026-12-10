@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { validExpiry } from './driver-inspection.mjs';
 import pg from 'pg';
 import { sendDriverReviewEmail } from './driver-email.mjs';
 
@@ -49,7 +52,12 @@ export function createCoreRepository({ url, ca }) {
           'vehicleType', dp.vehicle_type, 'plateNumber', dp.plate_number,
           'verificationStatus', dp.verification_status, 'isOnline', dp.is_online,
           'licenseUrl', dp.license_file_key,
+          'licenseReviewStatus', case to_jsonb(dp)->'inspection_review'->'checks'->>'driverLicence'
+            when 'true' then 'verified' when 'false' then 'corrections' else 'pending' end,
           'vehiclePhotoUrl', to_jsonb(dp)->>'vehicle_photo_url',
+          'inspectionSubmission', to_jsonb(dp)->'inspection_submission',
+          'inspectionRevision', to_jsonb(dp)->>'inspection_revision',
+          'verificationNotes', dp.verification_notes,
           'currentLat', dp.current_lat, 'currentLng', dp.current_lng,
           'heading', dp.heading, 'locationUpdatedAt', dp.location_updated_at,
           'totalEarnings', dp.total_earnings) end as "driverProfile"
@@ -370,6 +378,9 @@ export function createCoreRepository({ url, ca }) {
           a.account_status as "accountStatus",dp.vehicle_type as "vehicleType",
           dp.plate_number as "plateNumber",dp.license_file_key as "licenseFileKey",
           to_jsonb(dp)->>'vehicle_photo_url' as "vehiclePhotoUrl",
+          to_jsonb(dp)->'inspection_submission' as "inspectionSubmission",
+          to_jsonb(dp)->'inspection_review' as "inspectionReview",
+          to_jsonb(dp)->>'inspection_revision' as "inspectionRevision",
           case when dp.license_file_key like 'https://res.cloudinary.com/dk21bi5fg/image/upload/%'
             then dp.license_file_key end as "licenseUrl",
           dp.verification_status as "verificationStatus",dp.verification_notes as "verificationNotes",
@@ -425,7 +436,7 @@ export function createCoreRepository({ url, ca }) {
     };
   };
 
-  const performAdminAction = async ({ uid, action, targetId, status, note, suspended }) => {
+  const performAdminAction = async ({ uid, action, targetId, status, note, suspended, review, revision }) => {
     const client = await pool.connect();
     try {
       await client.query('begin');
@@ -434,14 +445,34 @@ export function createCoreRepository({ url, ca }) {
       let result;
       let metadata;
       let approvalEmail;
-      if (action === 'driver-status') {
+      if (action === 'driver-inspection') {
+        const passed = Object.values(review).every(Boolean);
+        result = await client.query(`
+          update efata.driver_profiles set inspection_review=$3::jsonb,
+            verification_status=case when $4 then verification_status else 'rejected' end,
+            verification_notes=nullif($5,''),is_online=false
+          where account_id=$1 and inspection_revision=$2 and verification_status='pending'
+            and inspection_submission is not null
+          returning account_id as id,verification_status as status
+        `, [targetId, revision, JSON.stringify({ checks: review, passed, reviewerId: actor.id,
+          reviewedAt: new Date().toISOString() }), passed, note.slice(0, 1000)]);
+        if (!result.rowCount) throw new ApiError(409, 'inspection_submission_changed');
+        targetType = 'driver';
+        metadata = { revision, passed, checks: review, note: note.slice(0, 1000) || null };
+      } else if (action === 'driver-status') {
         const allowed = new Set(['pending', 'incomplete', 'approved', 'rejected', 'suspended']);
         if (!allowed.has(status)) throw new ApiError(400, 'invalid_driver_status');
-        const target = await client.query(`select a.email, dp.verification_status
+        const target = await client.query(`select a.email, dp.verification_status,
+          to_jsonb(dp)->'inspection_submission' as submission, to_jsonb(dp)->'inspection_review' as review
           from efata.accounts a join efata.driver_profiles dp on dp.account_id=a.id
           where a.id=$1 for update of a,dp`, [targetId]);
         if (status === 'approved' && target.rows[0]?.verification_status !== 'approved') {
-          approvalEmail = target.rows[0]?.email;
+          const evidence = target.rows[0];
+          if (evidence && (!evidence.review?.passed || evidence.review.checks?.driverLicence !== true || !validExpiry(evidence.submission?.registrationExpires) ||
+              !validExpiry(evidence.submission?.roadworthinessExpires))) {
+            throw new ApiError(409, 'passed_driver_inspection_required');
+          }
+          approvalEmail = evidence?.email;
         }
         result = await client.query(`
           update efata.driver_profiles set verification_status=$2,
@@ -518,10 +549,11 @@ export function createCoreRepository({ url, ca }) {
         if (!actor || actor.accountStatus !== 'active' || !['customer','driver'].includes(actor.role)) {
           throw new ApiError(403, 'account_unavailable');
         }
+        const { inspection, ...profileFields } = data;
         const { name, phone, address, vehicleType, plateNumber, licenseUrl, photoUrl, vehiclePhotoUrl } =
-          Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value.trim()]));
+          Object.fromEntries(Object.entries(profileFields).map(([key, value]) => [key, value.trim()]));
         if (actor.role === 'customer') {
-          if (vehicleType || plateNumber || licenseUrl || vehiclePhotoUrl) throw new ApiError(400, 'invalid_profile');
+          if (inspection || vehicleType || plateNumber || licenseUrl || vehiclePhotoUrl) throw new ApiError(400, 'invalid_profile');
           if (address) await client.query('update efata.customer_profiles set default_pickup_address=$2 where account_id=$1', [actor.id, address]);
         } else {
           if (address) throw new ApiError(400, 'invalid_profile');
@@ -552,7 +584,34 @@ export function createCoreRepository({ url, ca }) {
             (vehicleType ?? actor.driverProfile?.vehicleType) &&
             (plateNumber ?? actor.driverProfile?.plateNumber) &&
             (licenseUrl ?? actor.driverProfile?.licenseUrl)));
-        if (actor.role === 'driver' && complete) {
+        let inspectionSubmitted = false;
+        if (actor.role === 'driver') {
+          const previous = actor.driverProfile;
+          const evidenceChanged = Object.entries({ vehicleType, plateNumber, licenseUrl, vehiclePhotoUrl })
+            .some(([key, value]) => value && value !== previous?.[key]);
+          if (inspection) {
+            if (previous?.verificationStatus === 'suspended') throw new ApiError(403, 'account_unavailable');
+            if (!complete || !(vehiclePhotoUrl ?? previous?.vehiclePhotoUrl)) {
+              throw new ApiError(400, 'driver_documents_required');
+            }
+            const repeatedPendingSubmission = !evidenceChanged &&
+              previous?.verificationStatus === 'pending' &&
+              isDeepStrictEqual(inspection, previous.inspectionSubmission);
+            if (!repeatedPendingSubmission) {
+              await client.query(`update efata.driver_profiles set inspection_submission=$2::jsonb,
+                inspection_revision=$3,inspection_review=null,verification_status='pending',
+                verification_notes=null,is_online=false where account_id=$1`,
+              [actor.id, JSON.stringify(inspection), randomUUID()]);
+              inspectionSubmitted = true;
+            }
+          } else if (evidenceChanged && previous?.inspectionRevision) {
+            await client.query(`update efata.driver_profiles set inspection_submission=null,
+              inspection_revision=null,inspection_review=null,is_online=false,
+              verification_status=case when verification_status='suspended' then 'suspended' else 'incomplete' end
+              where account_id=$1`, [actor.id]);
+          }
+        }
+        if (actor.role === 'driver' && complete && !actor.driverProfile?.inspectionRevision) {
           await client.query(`update efata.driver_profiles set verification_status='pending'
             where account_id=$1 and verification_status in ('incomplete','rejected')`, [actor.id]);
         }
@@ -562,7 +621,7 @@ export function createCoreRepository({ url, ca }) {
         const updated = await account(uid, client);
         await client.query('commit');
         if (updated.driverProfile?.verificationStatus === 'pending' &&
-            (actor.driverProfile?.verificationStatus !== 'pending' ||
+            (inspectionSubmitted || actor.driverProfile?.verificationStatus !== 'pending' ||
              (licenseUrl && licenseUrl !== actor.driverProfile?.licenseUrl) ||
              (vehiclePhotoUrl && vehiclePhotoUrl !== actor.driverProfile?.vehiclePhotoUrl))) {
           await sendDriverReviewEmail(updated.email, 'pending');

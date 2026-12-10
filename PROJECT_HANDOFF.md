@@ -265,3 +265,13 @@ change. Record the date, functional commit or PR, tested environment/device,
 what passed, and what remains unverified. Do not copy private chat transcripts,
 credentials, or local machine inventory into Git. See the
 [release verification checklist](docs/auth_dashboard_upgrade.md) for deeper checks.
+
+### Driver inspection release
+
+The driver profile API stores vehicle documents, photos, and inspection
+findings. Staff review targets a specific submission revision and a new
+approval requires a passed inspection, including a verified licence.
+The additive inspection migration was applied to the production Efata
+database and its three columns were verified. The matching admin UI is
+maintained in Efata-Admin. End-to-end submission and staff approval with
+controlled driver data still need verification.

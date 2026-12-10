@@ -1,3 +1,4 @@
+import { parseDriverInspection } from '../lib/driver-inspection.mjs';
 import { allowedOrigins, authenticate, bearerToken, handleOptions, prepareApi, readJson, sendJson } from '../lib/api-http.mjs';
 import { createRuntime } from '../lib/runtime.mjs';
 
@@ -14,7 +15,7 @@ export function createMeHandler({ verify, getMe, updateProfile, requestEmailChan
       const identity = await authenticate(req, verify);
       if (!identity?.uid) return sendJson(res, 401, { error: 'session_invalid' });
       if (req.method === 'PATCH') {
-        const body = await readJson(req, 8192);
+        const body = await readJson(req, 16 * 1024);
         if (body && typeof body === 'object' && Object.hasOwn(body, 'email')) {
           const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
           if (Object.keys(body).length !== 1 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -33,11 +34,13 @@ export function createMeHandler({ verify, getMe, updateProfile, requestEmailChan
           return sendJson(res, 202, { confirmationRequired: true });
         }
         if (!updateProfile) return sendJson(res, 503, { error: 'api_not_configured' });
+        const inspection = Object.hasOwn(body ?? {}, 'inspection') ? parseDriverInspection(body.inspection) : undefined;
+        if (inspection === null) return sendJson(res, 400, { error: 'invalid_driver_inspection' });
         const fields = { name: 120, phone: 40, address: 500, vehicleType: 80, plateNumber: 40, licenseUrl: 1000, photoUrl: 1000, vehiclePhotoUrl: 1000 };
         if (!body || Array.isArray(body) || typeof body !== 'object' ||
             !Object.keys(body).length || Object.entries(body).some(([key, value]) =>
-              !Object.hasOwn(fields, key) || typeof value !== 'string' ||
-              !value.trim() || value.length > fields[key])) {
+              key !== 'inspection' && (!Object.hasOwn(fields, key) || typeof value !== 'string' ||
+              !value.trim() || value.length > fields[key]))) {
           return sendJson(res, 400, { error: 'invalid_profile' });
         }
         for (const key of ['licenseUrl', 'photoUrl', 'vehiclePhotoUrl']) {
@@ -45,7 +48,7 @@ export function createMeHandler({ verify, getMe, updateProfile, requestEmailChan
             return sendJson(res, 400, { error: 'invalid_profile_asset' });
           }
         }
-        return sendJson(res, 200, { account: await updateProfile(identity.uid, body) });
+        return sendJson(res, 200, { account: await updateProfile(identity.uid, inspection ? { ...body, inspection } : body) });
       }
       let account = await getMe(identity.uid);
       if (!account) return sendJson(res, 404, { error: 'account_not_found' });
