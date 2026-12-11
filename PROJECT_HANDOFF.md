@@ -287,3 +287,12 @@ region and inspection changes already on production. Unrelated local matching
 and support changes, mobile app-store release, merchant sign-in, cargo quotes,
 and paid booking are outside this release. Verify an authenticated Admin and
 Android walkthrough separately.
+
+## Admin Users and refresh protection
+
+The Admin Users list is limited to customers and drivers, including CSV
+exports. The Users API excludes admins before pagination. The existing
+transactional guard rejects attempts to suspend or reactivate an admin.
+Admin now restores its browser session via a secure same-origin cookie after
+refresh, and preserves the open dashboard section. Existing memory-only
+sessions need one sign-in on rollout. Tested with synthetic accounts only.

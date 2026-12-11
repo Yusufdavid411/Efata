@@ -402,7 +402,9 @@ export function createCoreRepository({ url, ca }) {
           a.photo_url as "photoUrl",a.role,a.profile_completed as "profileCompleted",
           a.account_status as "accountStatus",(a.account_status='disabled') as "isSuspended",
           a.email_verified as "emailVerified",a.created_at as "createdAt",a.updated_at as "updatedAt"
-        from efata.accounts a order by a.created_at desc,a.id desc limit $1 offset $2
+        from efata.accounts a
+        where a.role in ('driver','customer')
+        order by a.created_at desc,a.id desc limit $1 offset $2
       `, [limit + 1, offset]);
     } else if (resource === 'orders') {
       result = await pool.query(`
