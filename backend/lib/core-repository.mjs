@@ -1,3 +1,6 @@
+import { createTransportCatalog } from './transport-catalog.mjs';
+import { nigeriaStateList } from './driver-matching.mjs';
+
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validExpiry } from './driver-inspection.mjs';
@@ -49,6 +52,8 @@ export function createCoreRepository({ url, ca }) {
           'defaultPickupLat', cp.default_pickup_lat,
           'defaultPickupLng', cp.default_pickup_lng) end as "customerProfile",
         case when dp.account_id is null then null else jsonb_build_object(
+          'operatingCountry', to_jsonb(dp)->>'operating_country',
+          'operatingRegion', to_jsonb(dp)->>'operating_region',
           'vehicleType', dp.vehicle_type, 'plateNumber', dp.plate_number,
           'verificationStatus', dp.verification_status, 'isOnline', dp.is_online,
           'licenseUrl', dp.license_file_key,
@@ -375,7 +380,9 @@ export function createCoreRepository({ url, ca }) {
       result = await pool.query(`
         select a.id,a.supabase_auth_id as "legacyId",a.display_name as name,a.email,a.phone,
           a.photo_url as "photoUrl",a.profile_completed as "profileCompleted",
-          a.account_status as "accountStatus",dp.vehicle_type as "vehicleType",
+          a.account_status as "accountStatus",a.email_verified as "emailVerified",
+          to_jsonb(dp)->>'operating_country' as "operatingCountry",
+          to_jsonb(dp)->>'operating_region' as "operatingRegion",dp.vehicle_type as "vehicleType",
           dp.plate_number as "plateNumber",dp.license_file_key as "licenseFileKey",
           to_jsonb(dp)->>'vehicle_photo_url' as "vehiclePhotoUrl",
           to_jsonb(dp)->'inspection_submission' as "inspectionSubmission",
@@ -536,6 +543,7 @@ export function createCoreRepository({ url, ca }) {
   };
 
   return {
+    ...createTransportCatalog({ pool, account, ApiError }),
     getMe: account, bootstrapAccount, listOrders, getOrder, createOrder, transitionOrder,
     listMessages, sendMessage, markMessagesRead,
     setDriverAvailability, updateDriverLocation, getDriverLocation,
@@ -550,13 +558,26 @@ export function createCoreRepository({ url, ca }) {
           throw new ApiError(403, 'account_unavailable');
         }
         const { inspection, ...profileFields } = data;
-        const { name, phone, address, vehicleType, plateNumber, licenseUrl, photoUrl, vehiclePhotoUrl } =
+        const { name, phone, address, operatingCountry, operatingRegion, vehicleType, plateNumber, licenseUrl, photoUrl, vehiclePhotoUrl } =
           Object.fromEntries(Object.entries(profileFields).map(([key, value]) => [key, value.trim()]));
         if (actor.role === 'customer') {
-          if (inspection || vehicleType || plateNumber || licenseUrl || vehiclePhotoUrl) throw new ApiError(400, 'invalid_profile');
+          if (operatingCountry || operatingRegion || inspection || vehicleType || plateNumber || licenseUrl || vehiclePhotoUrl) throw new ApiError(400, 'invalid_profile');
           if (address) await client.query('update efata.customer_profiles set default_pickup_address=$2 where account_id=$1', [actor.id, address]);
         } else {
           if (address) throw new ApiError(400, 'invalid_profile');
+          if (operatingCountry || operatingRegion) {
+            const country = operatingCountry?.toUpperCase();
+            const region = country === 'NG'
+              ? nigeriaStateList.find(state =>
+                state.name.toLowerCase() === operatingRegion?.toLowerCase() ||
+                (state.code === 'NG-FC' && ['abuja', 'fct', 'federal capital territory'].includes(operatingRegion?.toLowerCase())))?.name
+              : operatingRegion;
+            if (!/^[A-Z]{2}$/.test(country ?? '') || !region) {
+              throw new ApiError(400, 'invalid_operating_region');
+            }
+            await client.query('update efata.driver_profiles set operating_country=$2, operating_region=$3 where account_id=$1',
+              [actor.id, country, region]);
+          }
           if (licenseUrl && actor.driverProfile?.verificationStatus === 'approved' &&
               licenseUrl !== actor.driverProfile.licenseUrl) throw new ApiError(409, 'license_already_approved');
           await client.query(`
@@ -594,10 +615,10 @@ export function createCoreRepository({ url, ca }) {
             if (!complete || !(vehiclePhotoUrl ?? previous?.vehiclePhotoUrl)) {
               throw new ApiError(400, 'driver_documents_required');
             }
-            const repeatedPendingSubmission = !evidenceChanged &&
-              previous?.verificationStatus === 'pending' &&
+            const unchangedSubmission = !evidenceChanged &&
+              ['pending', 'approved'].includes(previous?.verificationStatus) &&
               isDeepStrictEqual(inspection, previous.inspectionSubmission);
-            if (!repeatedPendingSubmission) {
+            if (!unchangedSubmission) {
               await client.query(`update efata.driver_profiles set inspection_submission=$2::jsonb,
                 inspection_revision=$3,inspection_review=null,verification_status='pending',
                 verification_notes=null,is_online=false where account_id=$1`,
@@ -611,7 +632,7 @@ export function createCoreRepository({ url, ca }) {
               where account_id=$1`, [actor.id]);
           }
         }
-        if (actor.role === 'driver' && complete && !actor.driverProfile?.inspectionRevision) {
+        if (actor.role === 'driver' && complete && !actor.driverProfile?.inspectionRevision && !inspectionSubmitted) {
           await client.query(`update efata.driver_profiles set verification_status='pending'
             where account_id=$1 and verification_status in ('incomplete','rejected')`, [actor.id]);
         }
@@ -641,7 +662,7 @@ export function createCoreRepository({ url, ca }) {
     },
     async syncCustomerEmail(uid, verifiedEmail) {
       await pool.query(`update efata.accounts set email=$2, email_verified=true
-        where supabase_auth_id=$1 and role='customer' and account_status='active'
+        where supabase_auth_id=$1 and role in ('customer','driver') and account_status='active'
           and (email is distinct from $2 or email_verified is not true)`, [uid, verifiedEmail]);
       return account(uid);
     },

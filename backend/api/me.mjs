@@ -23,7 +23,7 @@ export function createMeHandler({ verify, getMe, updateProfile, requestEmailChan
           }
           if (!requestEmailChange) return sendJson(res, 503, { error: 'api_not_configured' });
           const account = await getMe(identity.uid);
-          if (account?.role !== 'customer') return sendJson(res, 403, { error: 'account_unavailable' });
+          if (!['customer', 'driver'].includes(account?.role)) return sendJson(res, 403, { error: 'account_unavailable' });
           if (email === (identity.verifiedAuthEmail || account.email).toLowerCase()) {
             return sendJson(res, 400, { error: 'email_unchanged' });
           }
@@ -34,9 +34,9 @@ export function createMeHandler({ verify, getMe, updateProfile, requestEmailChan
           return sendJson(res, 202, { confirmationRequired: true });
         }
         if (!updateProfile) return sendJson(res, 503, { error: 'api_not_configured' });
-        const inspection = Object.hasOwn(body ?? {}, 'inspection') ? parseDriverInspection(body.inspection) : undefined;
+        const inspection = Object.hasOwn(body ?? {}, 'inspection') ? parseDriverInspection(body.inspection, body.vehicleType) : undefined;
         if (inspection === null) return sendJson(res, 400, { error: 'invalid_driver_inspection' });
-        const fields = { name: 120, phone: 40, address: 500, vehicleType: 80, plateNumber: 40, licenseUrl: 1000, photoUrl: 1000, vehiclePhotoUrl: 1000 };
+        const fields = { name: 120, phone: 40, operatingCountry: 2, operatingRegion: 100, address: 500, vehicleType: 80, plateNumber: 40, licenseUrl: 1000, photoUrl: 1000, vehiclePhotoUrl: 1000 };
         if (!body || Array.isArray(body) || typeof body !== 'object' ||
             !Object.keys(body).length || Object.entries(body).some(([key, value]) =>
               key !== 'inspection' && (!Object.hasOwn(fields, key) || typeof value !== 'string' ||
@@ -52,7 +52,7 @@ export function createMeHandler({ verify, getMe, updateProfile, requestEmailChan
       }
       let account = await getMe(identity.uid);
       if (!account) return sendJson(res, 404, { error: 'account_not_found' });
-      if (account.role === 'customer' && syncCustomerEmail && identity.verifiedAuthEmail &&
+      if (['customer', 'driver'].includes(account.role) && syncCustomerEmail && identity.verifiedAuthEmail &&
           (account.email !== identity.verifiedAuthEmail || !account.emailVerified)) {
         account = await syncCustomerEmail(identity.uid, identity.verifiedAuthEmail);
       }

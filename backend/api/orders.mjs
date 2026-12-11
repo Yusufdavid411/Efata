@@ -50,7 +50,7 @@ export function validateOrder(body) {
 }
 
 export function createOrdersHandler({
-  verify, listOrders, getOrder, createOrder, origins = allowedOrigins(),
+  verify, listOrders, getOrder, createOrder, readTransport, writeTransport, origins = allowedOrigins(),
 } = {}) {
   return async function orders(req, res) {
     if (handleOptions(req, res, ['GET', 'POST'], origins)) return;
@@ -65,12 +65,20 @@ export function createOrdersHandler({
     try {
       const identity = await authenticate(req, verify);
       if (!identity?.uid) return sendJson(res, 401, { error: 'session_invalid' });
+      const params = new URL(req.url, 'http://localhost').searchParams;
+      if (params.has('transport')) {
+        if (!readTransport || !writeTransport) return sendJson(res, 503, { error: 'api_not_configured' });
+        if (req.method === 'POST') {
+          const result = await writeTransport(identity.uid, await readJson(req, 4096));
+          return sendJson(res, 201, { result });
+        }
+        return sendJson(res, 200, await readTransport(identity.uid, params));
+      }
       if (req.method === 'POST') {
         const order = validateOrder(await readJson(req, 384 * 1024));
         if (!order) return sendJson(res, 400, { error: 'invalid_order' });
         return sendJson(res, 201, { order: await createOrder({ uid: identity.uid, order }) });
       }
-      const params = new URL(req.url, 'http://localhost').searchParams;
       const orderId = params.get('id');
       if (orderId != null) {
         if (!uuid.test(orderId)) return sendJson(res, 400, { error: 'invalid_order' });
@@ -103,4 +111,6 @@ export default createOrdersHandler(runtime ? {
   listOrders: runtime.repository.listOrders,
   getOrder: runtime.repository.getOrder,
   createOrder: runtime.repository.createOrder,
+  readTransport: runtime.repository.readTransport,
+  writeTransport: runtime.repository.writeTransport,
 } : undefined);

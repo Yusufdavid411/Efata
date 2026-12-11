@@ -275,3 +275,15 @@ The additive inspection migration was applied to the production Efata
 database and its three columns were verified. The matching admin UI is
 maintained in Efata-Admin. End-to-end submission and staff approval with
 controlled driver data still need verification.
+
+## Interstate catalog release (2026-12-11)
+
+Admin can register interstate passenger and cargo operators with a park and
+publish passenger departures. Passenger and cargo discovery remain separate.
+Browse-only mode does not require seat holds. The protected catalog migration
+was applied to production. The scoped backend passed 23 tests and the Admin
+lint and production build passed. This also records the driver operating
+region and inspection changes already on production. Unrelated local matching
+and support changes, mobile app-store release, merchant sign-in, cargo quotes,
+and paid booking are outside this release. Verify an authenticated Admin and
+Android walkthrough separately.
