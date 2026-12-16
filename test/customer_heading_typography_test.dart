@@ -14,7 +14,8 @@ void main() {
         home: const CustomerHomeScreen(),
       ),
     );
-    expect(tester.widget<Text>(find.text('SERVICES')).style?.fontSize, 16);
+    expect(find.text('Ready to go?'), findsOneWidget);
+    expect(find.byTooltip('Show map background'), findsOneWidget);
     expect(
       tester
           .widgetList<NavigationDestination>(find.byType(NavigationDestination))
@@ -23,7 +24,7 @@ void main() {
     );
     await tester.tap(find.text('Orders'));
     await tester.pump(const Duration(milliseconds: 250));
-    expect(tester.widget<Text>(find.text('ORDERS')).style?.fontSize, 18);
+    expect(find.widgetWithText(AppBar, 'Orders'), findsOneWidget);
     await tester.pumpWidget(
       MaterialApp(
         theme: EfataTheme.build(Brightness.light),

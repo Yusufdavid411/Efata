@@ -53,6 +53,34 @@ test('me endpoint requires a verified session and exact admin origin', async () 
   }
 });
 
+test('account preferences merge only supported switches for the signed-in account', async () => {
+  const calls = [];
+  const handler = createMeHandler({
+    origins, verify: async () => ({ uid: 'passenger' }), getMe: async () => ({}),
+    updatePreferences: async (uid, values) => {
+      calls.push([uid, values]);
+      return { orderNotificationsEnabled: true, ...values };
+    },
+  });
+  const { server, url } = await testServer({ '/api/me': handler });
+  const patch = body => fetch(`${url}/api/me`, {
+    method: 'PATCH', headers: { ...auth, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  try {
+    for (const preferences of [{}, null, [], { mapBackground: 'false' }, { uid: 'other' }]) {
+      assert.equal((await patch({ preferences })).status, 400);
+    }
+    assert.equal((await patch({ uid: 'other', preferences: { mapBackground: true } })).status, 400);
+    const result = await patch({ preferences: { mapBackground: false } });
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { preferences: { orderNotificationsEnabled: true, mapBackground: false } });
+    assert.deepEqual(calls, [['passenger', { mapBackground: false }]]);
+  } finally {
+    await close(server);
+  }
+});
+
 test('account bootstrap trusts verified identity and only accepts application roles', async () => {
   const calls = [];
   const identity = {

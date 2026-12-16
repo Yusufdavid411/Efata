@@ -1,7 +1,9 @@
+import 'package:logistics_app/shared/widgets/trip_card.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_palette.dart';
+import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 
 import '../../../core/models/efata_api_models.dart';
 import '../../../core/services/efata_api_client.dart';
@@ -96,10 +98,15 @@ class _ApiCurrentJobCardState extends State<_ApiCurrentJobCard> {
             )
           : const SizedBox.shrink();
     }
-    return _CurrentJobDetailsCard(
-      orderId: order.id,
-      data: order.toLegacyMap(),
+    return TripCard(
+      order: order,
+      driver: true,
+      current: true,
       status: _formatApiStatus(order.status),
+      onOpen: () => DashboardStage.show(
+        context,
+        DriverActiveJobsScreen(initialOrderId: order.id),
+      ),
     );
   }
 }
@@ -107,101 +114,6 @@ class _ApiCurrentJobCardState extends State<_ApiCurrentJobCard> {
 String _formatApiStatus(String status) {
   final normalized = status.toLowerCase().replaceAll(RegExp(r'[\s_-]+'), '');
   return normalized == 'intransit' ? 'In Transit' : 'Accepted';
-}
-
-class _CurrentJobDetailsCard extends StatelessWidget {
-  const _CurrentJobDetailsCard({
-    required this.orderId,
-    required this.data,
-    required this.status,
-  });
-
-  final String orderId;
-  final Map<String, dynamic> data;
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    final pickup = data['pickup']?.toString() ?? 'Pickup location';
-    final dropoff = data['dropoff']?.toString() ?? 'Drop-off location';
-    void openJob() {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => DriverActiveJobsScreen(initialOrderId: orderId),
-        ),
-      );
-    }
-
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: openJob,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(Icons.route_rounded, color: colors.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Current job', style: theme.textTheme.titleSmall),
-                    const SizedBox(height: 4),
-                    Text(
-                      dropoff,
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      'From $pickup',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: colors.onSurfaceVariant),
-                    ),
-                    const SizedBox(height: 6),
-                    _StatusPill(label: status),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: EfataPalette.successContainer,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          color: EfataPalette.successText,
-          fontSize: 12,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-    );
-  }
 }
 
 class _CurrentJobStateCard extends StatelessWidget {

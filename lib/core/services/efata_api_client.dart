@@ -43,6 +43,14 @@ class EfataApiClient {
     return EfataAccount.fromJson(_map(json['account']));
   }
 
+  Future<void> savePreferences(Map<String, bool> changes) async {
+    final json = await _request('PATCH', '/api/me', body: {'preferences': changes});
+    final saved = _map(json['preferences']);
+    if (changes.entries.any((entry) => saved[entry.key] != entry.value)) {
+      throw const EfataApiException('preferences_not_saved', statusCode: 503);
+    }
+  }
+
   Future<void> requestEmailChange(String email) async {
     await _request('PATCH', '/api/me', body: {'email': email});
   }
@@ -317,13 +325,42 @@ class EfataApiClient {
     return EfataOrder.fromJson(_map(json['order']));
   }
 
-  Future<EfataOrder> transitionOrder(String orderId, String action) async {
+  Future<EfataOrder> transitionOrder(
+    String orderId,
+    String action, {
+    bool? paymentReceived,
+  }) async {
     final json = await _request(
       'POST',
       '/api/order-action',
-      body: {'orderId': orderId, 'action': action},
+      body: {
+        'orderId': orderId,
+        'action': action,
+        if (paymentReceived != null) 'paymentReceived': paymentReceived,
+      },
     );
     return EfataOrder.fromJson(_map(json['order']));
+  }
+
+  Future<EfataDriverEarnings> getDriverEarnings() async {
+    final json = await _request('GET', '/api/driver-earnings');
+    return EfataDriverEarnings.fromJson(_map(json['earnings']));
+  }
+
+  Future<EfataDriverEarnings> requestDriverWithdrawal({
+    double? amount,
+    bool withdrawAll = false,
+  }) async {
+    final json = await _request(
+      'POST',
+      '/api/driver-earnings',
+      body: {
+        'action': 'withdraw',
+        'withdrawAll': withdrawAll,
+        if (!withdrawAll) 'amount': amount,
+      },
+    );
+    return EfataDriverEarnings.fromJson(_map(json['earnings']));
   }
 
   Future<EfataMessagePage> listMessages(String orderId, {int page = 1}) async {

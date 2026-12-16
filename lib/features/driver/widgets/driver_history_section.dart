@@ -1,3 +1,4 @@
+import 'package:logistics_app/shared/widgets/trip_card.dart';
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_palette.dart';
 
@@ -41,14 +42,6 @@ class _ApiDriverHistorySectionState extends State<_ApiDriverHistorySection> {
   void initState() {
     super.initState();
     _orders = EfataApiClient.instance.listAllOrders(status: 'completed');
-  }
-
-  String _formatDate(DateTime? value) {
-    if (value == null) return 'Date not available';
-    final date = value.toLocal();
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-    return '${date.day}/${date.month}/${date.year}  $hour:$minute';
   }
 
   @override
@@ -129,184 +122,19 @@ class _ApiDriverHistorySectionState extends State<_ApiDriverHistorySection> {
               )
             else
               ...visible.map(
-                (order) => _RecentJobCard(
-                  pickup: order.pickup,
-                  dropoff: order.dropoff,
-                  completedAt: _formatDate(order.completedAt),
-                  price: 'NGN ${order.amount.toStringAsFixed(0)}',
-                  vehicleType: order.vehicleType,
+                (order) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: TripCard(
+                    order: order,
+                    driver: true,
+                    current: false,
+                    status: 'Completed',
+                  ),
                 ),
               ),
           ],
         );
       },
-    );
-  }
-}
-
-class _RecentJobCard extends StatelessWidget {
-  const _RecentJobCard({
-    required this.pickup,
-    required this.dropoff,
-    required this.completedAt,
-    required this.price,
-    this.vehicleType,
-  });
-
-  final String pickup;
-  final String dropoff;
-  final String completedAt;
-  final String price;
-  final String? vehicleType;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: EfataPalette.outline),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _showDetails(context),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: EfataPalette.mintSurface,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: const Icon(
-                  Icons.check_circle_outline_rounded,
-                  color: EfataPalette.brandAccent,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      dropoff,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: EfataPalette.ink,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'From $pickup',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: EfataPalette.textSubtle,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Completed delivery',
-                      style: TextStyle(
-                        color: EfataPalette.brandAccent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: EfataPalette.muted,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showDetails(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: EfataPalette.white,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Job details',
-                  style: TextStyle(
-                    color: EfataPalette.ink,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _DetailRow(label: 'Pickup', value: pickup),
-                _DetailRow(label: 'Drop-off', value: dropoff),
-                _DetailRow(label: 'Completed', value: completedAt),
-                _DetailRow(label: 'Amount', value: price),
-                if (vehicleType != null && vehicleType!.isNotEmpty)
-                  _DetailRow(label: 'Vehicle', value: vehicleType!),
-                const SizedBox(height: 10),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 88,
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: EfataPalette.textSubtle,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                color: EfataPalette.ink,
-                fontWeight: FontWeight.w800,
-                height: 1.3,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

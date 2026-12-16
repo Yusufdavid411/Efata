@@ -12,6 +12,49 @@ int? _intValue(Object? value) {
 DateTime? _dateValue(Object? value) =>
     value == null ? null : DateTime.tryParse(value.toString());
 
+class EfataDriverEarnings {
+  const EfataDriverEarnings({
+    required this.completedJobs,
+    required this.lifetimeEarned,
+    required this.paidDirectly,
+    required this.driverPaymentPending,
+    required this.efataCollected,
+    required this.efataPending,
+    required this.thisMonth,
+    required this.reservedPayouts,
+    required this.paidOut,
+    required this.withdrawable,
+    required this.minimumWithdrawal,
+  });
+
+  final int completedJobs;
+  final double lifetimeEarned;
+  final double paidDirectly;
+  final double driverPaymentPending;
+  final double efataCollected;
+  final double efataPending;
+  final double thisMonth;
+  final double reservedPayouts;
+  final double paidOut;
+  final double withdrawable;
+  final double minimumWithdrawal;
+
+  factory EfataDriverEarnings.fromJson(Map<String, dynamic> json) =>
+      EfataDriverEarnings(
+        completedJobs: _intValue(json['completedJobs']) ?? 0,
+        lifetimeEarned: _doubleValue(json['lifetimeEarned']) ?? 0,
+        paidDirectly: _doubleValue(json['paidDirectly']) ?? 0,
+        driverPaymentPending: _doubleValue(json['driverPaymentPending']) ?? 0,
+        efataCollected: _doubleValue(json['efataCollected']) ?? 0,
+        efataPending: _doubleValue(json['efataPending']) ?? 0,
+        thisMonth: _doubleValue(json['thisMonth']) ?? 0,
+        reservedPayouts: _doubleValue(json['reservedPayouts']) ?? 0,
+        paidOut: _doubleValue(json['paidOut']) ?? 0,
+        withdrawable: _doubleValue(json['withdrawable']) ?? 0,
+        minimumWithdrawal: _doubleValue(json['minimumWithdrawal']) ?? 1000,
+      );
+}
+
 class EfataAccount {
   const EfataAccount({
     required this.uid,
@@ -23,6 +66,7 @@ class EfataAccount {
     required this.profileCompleted,
     this.phone,
     this.photoUrl,
+    this.preferences = const {},
     this.customerProfile,
     this.driverProfile,
   });
@@ -36,6 +80,7 @@ class EfataAccount {
   final bool profileCompleted;
   final String? phone;
   final String? photoUrl;
+  final Map<String, dynamic> preferences;
   final Map<String, dynamic>? customerProfile;
   final Map<String, dynamic>? driverProfile;
 
@@ -49,6 +94,7 @@ class EfataAccount {
     profileCompleted: json['profileCompleted'] == true,
     phone: json['phone']?.toString(),
     photoUrl: json['photoUrl']?.toString(),
+    preferences: (json['preferences'] as Map?)?.cast<String, dynamic>() ?? const {},
     customerProfile: (json['customerProfile'] as Map?)?.cast<String, dynamic>(),
     driverProfile: (json['driverProfile'] as Map?)?.cast<String, dynamic>(),
   );

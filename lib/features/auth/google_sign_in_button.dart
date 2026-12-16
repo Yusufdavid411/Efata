@@ -1,3 +1,4 @@
+import 'package:logistics_app/core/controllers/app_settings_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_corners.dart';
 import 'package:logistics_app/shared/theme/efata_palette.dart';
@@ -146,6 +147,7 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
       throw const EfataApiException('account_unavailable', statusCode: 403);
     }
     EfataSession.instance.accountUid = account.uid;
+    await appSettingsController.useAccount(account);
     if (mounted) {
       Navigator.of(
         context,

@@ -42,11 +42,13 @@ class AppBottomNavigation extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
+        color: colors.surface,
         border: Border(top: BorderSide(color: colors.outlineVariant)),
       ),
       child: NavigationBar(
         selectedIndex: currentIndex,
-        height: 66,
+        height: 78,
+        labelPadding: const EdgeInsets.only(top: 4),
         backgroundColor: colors.surface,
         surfaceTintColor: EfataPalette.transparent,
         indicatorColor: colors.primaryContainer,

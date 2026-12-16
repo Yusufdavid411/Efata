@@ -1,5 +1,7 @@
+import 'package:logistics_app/shared/widgets/trip_card.dart';
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_palette.dart';
+import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../../core/models/efata_api_models.dart';
@@ -107,180 +109,35 @@ class _ApiActiveDeliverySectionState extends State<_ApiActiveDeliverySection> {
 }
 
 class OrderPreviewCard extends StatelessWidget {
-  OrderPreviewCard.api({
+  const OrderPreviewCard.api({
     super.key,
-    required EfataOrder order,
+    required this.order,
     this.title,
     this.isPrimary = false,
-  }) : orderId = order.id,
-       data = order.toLegacyMap();
-
-  final String orderId;
-  final Map<String, dynamic> data;
+  });
+  final EfataOrder order;
   final String? title;
   final bool isPrimary;
-
   @override
   Widget build(BuildContext context) {
-    final pickup = data['pickup']?.toString() ?? 'No pickup';
-    final dropoff = data['dropoff']?.toString() ?? 'No drop-off';
-    final status = data['status']?.toString() ?? 'unknown';
-    final unreadMessages = (data['unreadForCustomer'] as num?)?.toInt() ?? 0;
-    final current = _isCurrentOrder(status);
-    final normalizedStatus = _normalizeStatus(status);
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () {
-          if (current) {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => TrackDeliveryScreen(orderId: orderId),
-              ),
-            );
-            return;
-          }
-          _showOrderDetails(context, data);
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: FutureBuilder<String?>(
-            future: _tripTime(data),
-            builder: (context, etaSnapshot) {
-              final eta = etaSnapshot.data;
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (title != null) ...[
-                    Text(
-                      title!,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: colors.primaryContainer,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          current
-                              ? Icons.route_rounded
-                              : Icons.check_circle_outline_rounded,
-                          color: colors.onPrimaryContainer,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              dropoff,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'From $pickup',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: colors.onSurfaceVariant),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              eta == null
-                                  ? _formatStatus(status)
-                                  : '${_formatStatus(status)} . about $eta',
-                              style: TextStyle(
-                                color: _statusColor(normalizedStatus),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(
-                        Icons.chevron_right_rounded,
-                        color: EfataPalette.muted,
-                      ),
-                    ],
-                  ),
-                  if (unreadMessages > 0) ...[
-                    const SizedBox(height: 10),
-                    _Pill(
-                      label: unreadMessages > 9
-                          ? '9+ new messages'
-                          : '$unreadMessages new messages',
-                      color: EfataPalette.error,
-                    ),
-                  ],
-                ],
-              );
-            },
-          ),
-        ),
+    final current = _isCurrentOrder(order.status);
+    return FutureBuilder<String?>(
+      future: current && order.durationSeconds == null
+          ? _tripTime(order.toLegacyMap())
+          : null,
+      builder: (context, eta) => TripCard(
+        order: order,
+        driver: false,
+        status: _formatStatus(order.status),
+        current: current,
+        eta: eta.data,
+        onOpen: current
+            ? () => DashboardStage.show(
+                context,
+                TrackDeliveryScreen(orderId: order.id),
+              )
+            : null,
       ),
-    );
-  }
-
-  void _showOrderDetails(BuildContext context, Map<String, dynamic> data) {
-    final pickup = data['pickup']?.toString() ?? 'No pickup';
-    final dropoff = data['dropoff']?.toString() ?? 'No drop-off';
-    final status = data['status']?.toString() ?? 'unknown';
-    final vehicleType = data['vehicleType']?.toString();
-    final price = (data['price'] as num?)?.toDouble();
-
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: EfataPalette.white,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 22),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Order details',
-                  style: TextStyle(
-                    color: EfataPalette.ink,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                _DetailRow(label: 'Status', value: _formatStatus(status)),
-                _DetailRow(label: 'Pickup', value: pickup),
-                _DetailRow(label: 'Drop-off', value: dropoff),
-                if (vehicleType != null && vehicleType.isNotEmpty)
-                  _DetailRow(label: 'Vehicle', value: vehicleType),
-                if (price != null)
-                  _DetailRow(
-                    label: 'Amount',
-                    value: 'NGN ${price.toStringAsFixed(0)}',
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }
@@ -348,25 +205,6 @@ String _formatStatus(String status) {
   }
 }
 
-Color _statusColor(String status) {
-  switch (_normalizeStatus(status)) {
-    case 'pending':
-      return EfataPalette.warning;
-    case 'accepted':
-      return EfataPalette.info;
-    case 'intransit':
-      return EfataPalette.violet;
-    case 'completed':
-      return EfataPalette.success;
-    case 'rejected':
-    case 'canceled':
-    case 'cancelled':
-      return EfataPalette.error;
-    default:
-      return EfataPalette.textSubtle;
-  }
-}
-
 double? _toDouble(dynamic value) {
   if (value == null) return null;
   if (value is num) return value.toDouble();
@@ -401,71 +239,6 @@ Future<String?> _tripTime(Map<String, dynamic> data) async {
   );
   if (route == null) return null;
   return _formatDuration(route.durationMinutes);
-}
-
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 86,
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: EfataPalette.textSubtle,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(
-                color: EfataPalette.ink,
-                fontWeight: FontWeight.w800,
-                height: 1.3,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: color,
-          fontSize: 12,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-    );
-  }
 }
 
 class _EmptyOrdersCard extends StatelessWidget {

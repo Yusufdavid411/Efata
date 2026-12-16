@@ -15,3 +15,9 @@ create index if not exists orders_driver_earnings_idx
 
 create index if not exists payouts_driver_status_idx
   on efata.payouts (driver_id, status);
+
+update efata.driver_profiles dp
+set total_earnings = greatest(dp.total_earnings, coalesce((
+  select sum(o.amount) from efata.orders o
+  where o.driver_id=dp.account_id and o.status='completed'
+), 0));

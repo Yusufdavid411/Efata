@@ -7,12 +7,18 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/models/efata_api_models.dart';
 import '../../core/services/efata_api_client.dart';
 import 'driver_home_screen.dart';
+import 'widgets/verified_badge.dart';
 import 'vehicle_inspection_screen.dart';
 
 class DriverOnboardingScreen extends StatefulWidget {
-  const DriverOnboardingScreen({super.key, this.returnToProfile = false});
+  const DriverOnboardingScreen({
+    super.key,
+    this.returnToProfile = false,
+    this.readAccount,
+  });
 
   final bool returnToProfile;
+  final Future<EfataAccount> Function()? readAccount;
 
   @override
   State<DriverOnboardingScreen> createState() => _DriverOnboardingScreenState();
@@ -20,7 +26,10 @@ class DriverOnboardingScreen extends StatefulWidget {
 
 class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
   final api = EfataApiClient.instance;
-  late Future<EfataAccount> account = api.getMe();
+  late Future<EfataAccount> account = _readAccount();
+
+  Future<EfataAccount> _readAccount() =>
+      widget.readAccount?.call() ?? api.getMe();
 
   Future<String?> _uploadPhoto() async {
     final image = await ImagePicker().pickImage(
@@ -49,18 +58,34 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
     await Navigator.of(
       context,
     ).push<void>(MaterialPageRoute(builder: (_) => page));
-    if (mounted) setState(() => account = api.getMe());
+    if (mounted) setState(() => account = _readAccount());
   }
 
-  Widget _step(String title, String status, IconData icon, Widget page) => Card(
-    child: ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text(status),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () => _open(page),
+  Widget _step(
+    String title,
+    String status,
+    IconData icon,
+    Widget page, {
+    bool verified = false,
+    bool licenceVerified = false,
+  }) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+    leading: Icon(icon),
+    title: Wrap(
+      spacing: 8,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(title),
+        if (verified)
+          const VerifiedBadge()
+        else if (licenceVerified)
+          const VerifiedBadge(label: 'Licence verified'),
+      ],
     ),
+    subtitle: Text(status),
+    trailing: const Icon(Icons.chevron_right_rounded),
+    onTap: () => _open(page),
   );
 
   Widget _info(String title, String description) => Scaffold(
@@ -94,7 +119,7 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
         if (snapshot.hasError) {
           return Center(
             child: FilledButton.tonal(
-              onPressed: () => setState(() => account = api.getMe()),
+              onPressed: () => setState(() => account = _readAccount()),
               child: const Text('Retry driver setup'),
             ),
           );
@@ -166,9 +191,7 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
               ),
               _step(
                 'Email verification',
-                driver.emailVerified
-                    ? 'Verified · ${driver.email}'
-                    : 'Confirmation required',
+                driver.emailVerified ? driver.email : 'Confirmation required',
                 Icons.email_outlined,
                 _DriverFields(
                   title: 'Email verification',
@@ -179,6 +202,7 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
                   success: 'Follow the confirmation link sent to your inbox.',
                   onSave: (data) => api.requestEmailChange(data['email']!),
                 ),
+                verified: driver.emailVerified,
               ),
               _step(
                 'Vehicle inspection',
@@ -193,6 +217,8 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
                     await api.updateProfile(data);
                   },
                 ),
+                verified: profile['verificationStatus'] == 'approved',
+                licenceVerified: profile['licenseReviewStatus'] == 'verified',
               ),
               _step(
                 'NIN verification',

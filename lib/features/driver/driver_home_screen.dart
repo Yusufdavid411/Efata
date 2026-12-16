@@ -9,15 +9,17 @@ import 'package:logistics_app/core/services/efata_api_client.dart';
 import 'package:logistics_app/core/services/efata_session.dart';
 import 'package:logistics_app/core/services/location_service.dart';
 
-import '../../shared/widgets/app_bottom_navigation.dart';
+import '../../shared/navigation/dashboard_stage.dart';
+import '../../core/models/efata_api_models.dart';
 import 'driver_jobs_screen.dart';
+import 'driver_earnings_screen.dart';
 import 'driver_profile_screen.dart';
 import 'widgets/available_jobs_section.dart';
 import 'widgets/driver_current_job_card.dart';
-import 'widgets/driver_earnings_summary.dart';
 
 class DriverHomeScreen extends StatefulWidget {
-  const DriverHomeScreen({super.key});
+  const DriverHomeScreen({super.key, this.readAccount});
+  final Future<EfataAccount> Function()? readAccount;
 
   @override
   State<DriverHomeScreen> createState() => _DriverHomeScreenState();
@@ -35,24 +37,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   int _availabilityRequest = 0;
   Position? _mapPosition;
   bool _dashboardLocationGranted = false;
-  GoogleMapController? _dashboardMap;
+  final _stage = GlobalKey<DashboardStageState>();
   bool _changingAvailability = false;
-  final _profileEarningsKey = GlobalKey();
-
-  void _openEarnings() {
-    setState(() => currentIndex = 2);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final earnings = _profileEarningsKey.currentContext;
-      if (earnings != null) {
-        unawaited(
-          Scrollable.ensureVisible(
-            earnings,
-            duration: const Duration(milliseconds: 220),
-          ),
-        );
-      }
-    });
-  }
 
   LatLng? get _driverPoint {
     final position = _mapPosition;
@@ -61,13 +47,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         : null;
   }
 
-  void _centerMap() {
-    final point = _driverPoint;
-    final map = _dashboardMap;
-    if (point != null && map != null) {
-      unawaited(map.animateCamera(CameraUpdate.newLatLngZoom(point, 16)));
-    }
-  }
+  void _centerMap() => _stage.currentState?.center();
 
   @override
   void initState() {
@@ -86,7 +66,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   Future<void> _loadApiDriverAvailability({bool quiet = false}) async {
     final request = ++_availabilityRequest;
     try {
-      final account = await EfataApiClient.instance.getMe();
+      final account =
+          await (widget.readAccount ?? EfataApiClient.instance.getMe)();
       final profile = account.driverProfile;
       final savedStatus = profile?['isOnline'] == true;
       if (!mounted || request != _availabilityRequest) return;
@@ -104,7 +85,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         isLoadingAvailability = false;
       });
       if (onlineChanged) _syncOnlineLocationTracking(savedStatus);
-      if (!savedStatus && _mapPosition == null) unawaited(_loadDashboardLocation());
+      if (!savedStatus &&
+          _mapPosition == null &&
+          _stage.currentState?.showingMap == true)
+        unawaited(_loadDashboardLocation());
       if (justApproved) {
         AppNotificationBannerService.success(
           'You can now go online and receive jobs.',
@@ -122,11 +106,15 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
 
   Future<void> _loadDashboardLocation() async {
-    final access = await LocationService.requestLocationAccess();
+    final access = await LocationService.requestLocationAccess().catchError(
+      (_) => LocationAccessStatus.unavailable,
+    );
     if (!mounted) return;
     if (access != LocationAccessStatus.granted) return;
     setState(() => _dashboardLocationGranted = true);
-    final position = await LocationService.getCurrentPosition();
+    final position = await LocationService.getCurrentPosition().catchError(
+      (_) => null,
+    );
     if (!mounted || position == null || isOnline) return;
     setState(() => _mapPosition = position);
     _centerMap();
@@ -205,7 +193,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       });
       _centerMap();
       _syncOnlineLocationTracking(value);
-      if (!value) unawaited(_loadDashboardLocation());
+      if (!value && _stage.currentState?.showingMap == true)
+        unawaited(_loadDashboardLocation());
       AppNotificationBannerService.success(
         value
             ? 'You are now receiving delivery requests.'
@@ -342,188 +331,222 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         ? 'Your documents were received. Allow 24 to 48 hours for review.'
         : 'Your account must be approved before you can receive delivery requests.';
 
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Material(
-        color: EfataPalette.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: !profileCompleted
-              ? () => Navigator.pushNamed(context, '/driverOnboarding')
-              : null,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: color.shade50,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: color.shade200),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: color.shade100,
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: Icon(
-                    approved
-                        ? Icons.verified_user_outlined
-                        : Icons.pending_actions_outlined,
-                    color: color.shade700,
-                  ),
+    return Material(
+      key: const ValueKey("driver-verification-notice"),
+      color: EfataPalette.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: !profileCompleted
+            ? () => Navigator.pushNamed(context, '/driverOnboarding')
+            : null,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: color.shade50,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: color.shade200),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: color.shade100,
+                  borderRadius: BorderRadius.circular(15),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          color: color.shade900,
-                          fontWeight: FontWeight.w900,
-                        ),
+                child: Icon(
+                  approved
+                      ? Icons.verified_user_outlined
+                      : Icons.pending_actions_outlined,
+                  color: color.shade700,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: color.shade900,
+                        fontWeight: FontWeight.w900,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        message,
-                        style: const TextStyle(
-                          color: EfataPalette.textSecondary,
-                          height: 1.35,
-                        ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      message,
+                      style: const TextStyle(
+                        color: EfataPalette.textSecondary,
+                        height: 1.35,
                       ),
-                      if (!profileCompleted) ...[
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Text(
-                              'Continue setup',
-                              style: TextStyle(
-                                color: color.shade800,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.arrow_forward_rounded,
+                    ),
+                    if (!profileCompleted) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        children: [
+                          Text(
+                            'Continue setup',
+                            style: TextStyle(
                               color: color.shade800,
-                              size: 18,
+                              fontWeight: FontWeight.w900,
                             ),
-                          ],
-                        ),
-                      ],
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            color: color.shade800,
+                            size: 18,
+                          ),
+                        ],
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget dashboardTab() {
+  Widget dashboardTab(bool mapMode, VoidCallback toggle) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: GoogleMap(
-            initialCameraPosition: CameraPosition(
-              target: _driverPoint ?? const LatLng(9.08, 8.68),
-              zoom: _driverPoint == null ? 5.5 : 16,
-            ),
-            onMapCreated: (map) {
-              _dashboardMap = map;
-              _centerMap();
-            },
-            myLocationEnabled: _dashboardLocationGranted || isOnline,
-            myLocationButtonEnabled: false,
-            zoomControlsEnabled: false,
-            mapToolbarEnabled: false,
-          ),
-        ),
-        Positioned.fill(
-          child: RefreshIndicator(
-            onRefresh: _loadApiDriverAvailability,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(18, 76, 18, 24),
-              children: [
-                DriverEarningsSummary(compact: true, onOpenDetails: _openEarnings),
-                if (isLoadingAvailability) const LinearProgressIndicator(),
-                const SizedBox(height: 12),
-                verificationCard(),
-                const SizedBox(height: 12),
-                const DriverCurrentJobCard(),
-                const SizedBox(height: 12),
-                Text('Nearby jobs', style: theme.textTheme.titleLarge),
-                const SizedBox(height: 10),
-                if (!isLoadingAvailability)
-                  AvailableJobsSection(
-                    isOnline: isOnline,
-                    canGoOnline: verificationStatus == 'approved',
-                  )
-                else
-                  Text('Checking availability', style: TextStyle(color: colors.onSurfaceVariant)),
-              ],
-            ),
-          ),
-        ),
-        Positioned(
-          top: MediaQuery.of(context).padding.top + 8,
-          right: 16,
-          child: FilledButton.tonalIcon(
-            onPressed: isLoadingAvailability || _changingAvailability || (!isOnline && verificationStatus != 'approved')
-                ? null
-                : () => handleStatusChange(!isOnline),
-            icon: Icon(isOnline ? Icons.wifi : Icons.wifi_off),
-            label: Text(_changingAvailability ? 'Updating…' : isOnline ? 'Online' : 'Offline'),
-          ),
-        ),
-        Positioned(
-          top: MediaQuery.of(context).padding.top + 8,
-          left: 16,
-          child: IconButton.filledTonal(
-            tooltip: 'Center on my location',
-            onPressed: _centerMap,
-            icon: const Icon(Icons.my_location),
-          ),
-        ),
-      ],
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: currentIndex == 1
-          ? AppBar(title: const Text('Jobs'), automaticallyImplyLeading: false)
-          : null,
-      bottomNavigationBar: AppBottomNavigation(
-        isDriver: true,
-        currentIndex: currentIndex,
-        onDestinationSelected: (index) => setState(() => currentIndex = index),
-      ),
-      body: IndexedStack(
-        index: currentIndex,
+    return SafeArea(
+      bottom: false,
+      child: Column(
         children: [
-          dashboardTab(),
-          const DriverJobsContent(),
-          SafeArea(
-            bottom: false,
-            child: DriverProfileScreen(
-              embedded: true,
-              earningsKey: _profileEarningsKey,
-              onOpenJobs: () => setState(() => currentIndex = 1),
+          DashboardMotion(
+            edge: AxisDirection.up,
+            child: Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('driver-earnings'),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const DriverEarningsScreen(),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.account_balance_wallet_outlined,
+                      size: 19,
+                    ),
+                    label: const Text('Earnings'),
+                  ),
+                  DashboardBackgroundButton(
+                    mapMode: mapMode,
+                    onTap: () {
+                      toggle();
+                      if (!mapMode && !isOnline)
+                        unawaited(_loadDashboardLocation());
+                    },
+                  ),
+                  if (mapMode)
+                    IconButton.filledTonal(
+                      tooltip: 'Center on my location',
+                      onPressed: _centerMap,
+                      icon: const Icon(Icons.my_location),
+                    ),
+                  Material(
+                    color: theme.colorScheme.surface,
+                    shape: const StadiumBorder(),
+                    child: FilledButton.icon(
+                      onPressed:
+                          isLoadingAvailability ||
+                              _changingAvailability ||
+                              (!isOnline && verificationStatus != 'approved')
+                          ? null
+                          : () => handleStatusChange(!isOnline),
+                      icon: Icon(
+                        isOnline ? Icons.wifi : Icons.wifi_off,
+                        size: 18,
+                      ),
+                      label: Text(
+                        _changingAvailability
+                            ? 'Updating…'
+                            : isOnline
+                            ? 'Online'
+                            : 'Offline',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: DashboardMotion(
+              child: RefreshIndicator(
+                onRefresh: _loadApiDriverAvailability,
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+                  children: [
+                    if (isLoadingAvailability) const LinearProgressIndicator(),
+                    if (!isLoadingAvailability &&
+                        verificationStatus != 'approved') ...[
+                      verificationCard(),
+                      const SizedBox(height: 16),
+                    ],
+                    const DriverCurrentJobCard(),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Nearby jobs',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: mapMode
+                            ? Colors.white
+                            : theme.colorScheme.onSurface,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    if (!isLoadingAvailability)
+                      AvailableJobsSection(
+                        isOnline: isOnline,
+                        canGoOnline: verificationStatus == 'approved',
+                      )
+                    else
+                      Text(
+                        'Checking availability',
+                        style: TextStyle(
+                          color: mapMode
+                              ? Colors.white
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+
+  @override
+  Widget build(BuildContext context) => DashboardStage(
+    key: _stage,
+    driver: true,
+    index: currentIndex,
+    onTab: (index) => setState(() => currentIndex = index),
+    home: dashboardTab,
+    locationGranted: _dashboardLocationGranted || isOnline,
+    point: _driverPoint,
+    history: const DriverJobsContent(),
+    profile: DriverProfileScreen(
+      embedded: true,
+      onOpenJobs: () => setState(() => currentIndex = 1),
+    ),
+  );
 }

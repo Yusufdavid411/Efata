@@ -1,3 +1,4 @@
+import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -15,7 +16,11 @@ class TrackDeliveryScreen extends StatelessWidget {
   final String orderId;
   final bool isRide;
 
-  const TrackDeliveryScreen({super.key, required this.orderId, this.isRide = false});
+  const TrackDeliveryScreen({
+    super.key,
+    required this.orderId,
+    this.isRide = false,
+  });
 
   double? _toDouble(dynamic value) {
     if (value == null) return null;
@@ -158,11 +163,8 @@ class TrackDeliveryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(isRide ? 'Track Ride' : 'Track Delivery'),
-        centerTitle: true,
-      ),
+    return MapWorkspace(
+      title: Text(isRide ? 'Track Ride' : 'Track Delivery'),
       body: _ApiTrackingBody(orderId: orderId, builder: _buildTrackingBody),
     );
   }
@@ -260,55 +262,60 @@ class TrackDeliveryScreen extends StatelessWidget {
     return Stack(
       children: [
         Positioned.fill(
-          child: AppLiveMap(
-            pickupPoint: pickupPoint,
-            dropoffPoint: dropoffPoint,
-            driverPoint: driverPoint,
-            driverVehicleType: data['vehicleType']?.toString(),
-            followDriver: normalizedStatus == 'intransit',
-            activeTargetPoint: activeTargetPoint,
-            activeTargetLabel: activeTargetLabel,
-            showPlannedRoute: normalizedStatus != 'intransit',
-            routeStatusNearTop: true,
+          child: DashboardMotion(
+            child: AppLiveMap(
+              pickupPoint: pickupPoint,
+              dropoffPoint: dropoffPoint,
+              driverPoint: driverPoint,
+              driverVehicleType: data['vehicleType']?.toString(),
+              followDriver: normalizedStatus == 'intransit',
+              activeTargetPoint: activeTargetPoint,
+              activeTargetLabel: activeTargetLabel,
+              showPlannedRoute: normalizedStatus != 'intransit',
+              routeStatusNearTop: true,
+            ),
           ),
         ),
-        DraggableScrollableSheet(
-          initialChildSize: 0.44,
-          minChildSize: 0.22,
-          maxChildSize: 0.78,
-          builder: (context, scrollController) {
-            return DecoratedBox(
-              decoration: const BoxDecoration(
-                color: EfataPalette.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-                boxShadow: [
-                  BoxShadow(
-                    color: EfataPalette.shadowSoft,
-                    blurRadius: 18,
-                    offset: Offset(0, -6),
-                  ),
-                ],
-              ),
-              child: SingleChildScrollView(
-                controller: scrollController,
-                child: Column(
-                  children: [
-                    const SizedBox(height: 10),
-                    Container(
-                      width: 46,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: EfataPalette.outlineStrong,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
+        DashboardMotion(
+          edge: AxisDirection.down,
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.44,
+            minChildSize: 0.22,
+            maxChildSize: 0.78,
+            builder: (context, scrollController) {
+              return DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: EfataPalette.white,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: EfataPalette.shadowSoft,
+                      blurRadius: 18,
+                      offset: Offset(0, -6),
                     ),
-                    const SizedBox(height: 10),
-                    summary,
                   ],
                 ),
-              ),
-            );
-          },
+                child: SingleChildScrollView(
+                  controller: scrollController,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 10),
+                      Container(
+                        width: 46,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: EfataPalette.outlineStrong,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      summary,
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       ],
     );

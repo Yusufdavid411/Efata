@@ -1,3 +1,4 @@
+import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -529,6 +530,9 @@ class _AppLiveMapState extends State<AppLiveMap> {
 
   @override
   Widget build(BuildContext context) {
+    if (mapsConfigured == null && DashboardStage.of(context) != null) {
+      return const Center(child: CircularProgressIndicator());
+    }
     if (mapsConfigured != true) {
       return ColoredBox(
         color: Theme.of(context).colorScheme.surfaceContainer,
@@ -577,55 +581,63 @@ class _AppLiveMapState extends State<AppLiveMap> {
 
     return Stack(
       children: [
-        GoogleMap(
-          initialCameraPosition: CameraPosition(
-            target: widget.driverPoint ?? widget.pickupPoint,
-            zoom: 13,
-          ),
-          mapType: mapType,
-          markers: markers,
-          polylines: {
-            if (routePoints != null)
-              Polyline(
-                polylineId: const PolylineId('delivery-route'),
-                points: routePoints,
-                width: activeRoutePoints == null ? 6 : 4,
-                color: activeRoutePoints == null
-                    ? EfataPalette.brandAccent
-                    : EfataPalette.textSubtle,
-              ),
-            if (activeRoutePoints != null)
-              Polyline(
-                polylineId: const PolylineId('driver-active-road-route'),
-                points: activeRoutePoints,
-                width: 7,
-                color: EfataPalette.info,
-              ),
-          },
-          myLocationButtonEnabled: false,
-          myLocationEnabled: userPoint != null,
-          zoomControlsEnabled: false,
-          mapToolbarEnabled: false,
-          compassEnabled: true,
-          rotateGesturesEnabled: true,
-          scrollGesturesEnabled: true,
-          tiltGesturesEnabled: true,
-          zoomGesturesEnabled: true,
-          gestureRecognizers: {
-            Factory<OneSequenceGestureRecognizer>(
-              () => EagerGestureRecognizer(),
+        DashboardMapLayer(
+          map: GoogleMap(
+            padding: DashboardStage.of(context) == null
+                ? EdgeInsets.zero
+                : EdgeInsets.only(
+                    top: 90,
+                    bottom: MediaQuery.sizeOf(context).height * .35,
+                  ),
+            initialCameraPosition: CameraPosition(
+              target: widget.driverPoint ?? widget.pickupPoint,
+              zoom: 13,
             ),
-          },
-          onMapCreated: (controller) {
-            if (!_mapController.isCompleted) {
-              _mapController.complete(controller);
-            }
-            if (widget.followDriver) {
-              _followDriverAfterFrame();
-            } else {
-              _fitRouteAfterFrame();
-            }
-          },
+            mapType: mapType,
+            markers: markers,
+            polylines: {
+              if (routePoints != null)
+                Polyline(
+                  polylineId: const PolylineId('delivery-route'),
+                  points: routePoints,
+                  width: activeRoutePoints == null ? 6 : 4,
+                  color: activeRoutePoints == null
+                      ? EfataPalette.brandAccent
+                      : EfataPalette.textSubtle,
+                ),
+              if (activeRoutePoints != null)
+                Polyline(
+                  polylineId: const PolylineId('driver-active-road-route'),
+                  points: activeRoutePoints,
+                  width: 7,
+                  color: EfataPalette.info,
+                ),
+            },
+            myLocationButtonEnabled: false,
+            myLocationEnabled: userPoint != null,
+            zoomControlsEnabled: false,
+            mapToolbarEnabled: false,
+            compassEnabled: true,
+            rotateGesturesEnabled: true,
+            scrollGesturesEnabled: true,
+            tiltGesturesEnabled: true,
+            zoomGesturesEnabled: true,
+            gestureRecognizers: {
+              Factory<OneSequenceGestureRecognizer>(
+                () => EagerGestureRecognizer(),
+              ),
+            },
+            onMapCreated: (controller) {
+              if (!_mapController.isCompleted) {
+                _mapController.complete(controller);
+              }
+              if (widget.followDriver) {
+                _followDriverAfterFrame();
+              } else {
+                _fitRouteAfterFrame();
+              }
+            },
+          ),
         ),
         Positioned(
           left: 12,

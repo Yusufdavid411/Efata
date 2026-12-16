@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_palette.dart';
+import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/models/efata_api_models.dart';
@@ -130,11 +131,9 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
         'Job accepted. Opening live map.',
         title: 'Job accepted',
       );
-      Navigator.push(
+      DashboardStage.show(
         context,
-        MaterialPageRoute(
-          builder: (_) => DriverActiveJobsScreen(initialOrderId: orderId),
-        ),
+        DriverActiveJobsScreen(initialOrderId: orderId),
       );
     } on EfataApiException catch (error) {
       if (!mounted) return;
@@ -233,7 +232,7 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
       },
     );
 
-    if (shouldReject != true) return;
+    if (!mounted || shouldReject != true) return;
 
     setState(() {
       _hiddenApiJobs.add(orderId);
@@ -253,78 +252,57 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
     required LatLng pickupPoint,
     required LatLng dropoffPoint,
     required LatLng? driverPoint,
-    required String pickup,
-    required String dropoff,
+    required Widget details,
   }) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: EfataPalette.white,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: SizedBox(
-            height: MediaQuery.of(sheetContext).size.height * 0.78,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                  child: Row(
+    DashboardStage.show(
+      context,
+      MapWorkspace(
+        title: const Text('Route preview'),
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: DashboardMotion(
+                child: AppLiveMap(
+                  isDriverMap: true,
+                  pickupPoint: pickupPoint,
+                  dropoffPoint: dropoffPoint,
+                  driverPoint: driverPoint,
+                  activeTargetPoint: pickupPoint,
+                  activeTargetLabel: 'Pickup location',
+                ),
+              ),
+            ),
+            DashboardMotion(
+              edge: AxisDirection.down,
+              child: DraggableScrollableSheet(
+                initialChildSize: .46,
+                minChildSize: .16,
+                maxChildSize: .8,
+                builder: (_, controller) => Material(
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
+                  ),
+                  child: ListView(
+                    controller: controller,
+                    padding: const EdgeInsets.all(20),
                     children: [
-                      const Expanded(
-                        child: Text(
-                          'Route preview',
-                          style: TextStyle(
-                            color: EfataPalette.ink,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                          ),
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 4,
+                          color: Theme.of(context).colorScheme.outlineVariant,
                         ),
                       ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(sheetContext),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
+                      const SizedBox(height: 12),
+                      details,
                     ],
                   ),
                 ),
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(18),
-                    ),
-                    child: AppLiveMap(
-                      isDriverMap: true,
-                      pickupPoint: pickupPoint,
-                      dropoffPoint: dropoffPoint,
-                      driverPoint: driverPoint,
-                      activeTargetPoint: pickupPoint,
-                      activeTargetLabel: 'Pickup location',
-                    ),
-                  ),
-                ),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-                  decoration: const BoxDecoration(
-                    color: EfataPalette.white,
-                    border: Border(
-                      top: BorderSide(color: EfataPalette.outline),
-                    ),
-                  ),
-                  child: Column(
-                    children: [
-                      _PreviewRouteRow(label: 'Pickup', value: pickup),
-                      const SizedBox(height: 10),
-                      _PreviewRouteRow(label: 'Drop-off', value: dropoff),
-                    ],
-                  ),
-                ),
-              ],
+              ),
             ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 
@@ -347,8 +325,9 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
     String jobId,
     Map<String, dynamic> data,
     String driverId,
-    LatLng? driverPoint,
-  ) {
+    LatLng? driverPoint, {
+    bool preview = false,
+  }) {
     final pickup = data['pickup']?.toString() ?? 'No pickup location';
     final dropoff = data['dropoff']?.toString() ?? 'No drop-off location';
     final item = data['item']?.toString() ?? 'No item description';
@@ -360,161 +339,194 @@ class _AvailableJobsSectionState extends State<AvailableJobsSection> {
 
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: EfataPalette.mintSurface,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: const Icon(
-                    Icons.local_shipping_outlined,
-                    color: EfataPalette.brandAccent,
-                  ),
+      child: InkWell(
+        onTap: preview || pickupPoint == null || dropoffPoint == null
+            ? null
+            : () => _showJobMapPreview(
+                pickupPoint: pickupPoint,
+                dropoffPoint: dropoffPoint,
+                driverPoint: driverPoint,
+                details: _buildJobCard(
+                  context,
+                  jobId,
+                  data,
+                  driverId,
+                  driverPoint,
+                  preview: true,
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        pickup,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: EfataPalette.ink,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 5),
-                        child: Icon(
-                          Icons.arrow_downward_rounded,
-                          color: EfataPalette.muted,
-                          size: 17,
-                        ),
-                      ),
-                      Text(
-                        dropoff,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: EfataPalette.ink,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              item,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: EfataPalette.textSecondary,
-                fontWeight: FontWeight.w700,
               ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (pickupTime != null)
-                  _JobChip(
-                    icon: Icons.event_outlined,
-                    label: 'Pickup: $pickupTime',
-                    tone: EfataPalette.brandAccent,
+        child: Padding(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: EfataPalette.mintSurface,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.local_shipping_outlined,
+                      color: EfataPalette.brandAccent,
+                    ),
                   ),
-                _JobChip(
-                  icon: Icons.payments_outlined,
-                  label: formatPrice(price),
-                  tone: EfataPalette.success,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          pickup,
+                          maxLines: preview ? null : 1,
+                          overflow: preview
+                              ? TextOverflow.visible
+                              : TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: EfataPalette.ink,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 5),
+                          child: Icon(
+                            Icons.arrow_downward_rounded,
+                            color: EfataPalette.muted,
+                            size: 17,
+                          ),
+                        ),
+                        Text(
+                          dropoff,
+                          maxLines: preview ? null : 1,
+                          overflow: preview
+                              ? TextOverflow.visible
+                              : TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: EfataPalette.ink,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                item,
+                maxLines: preview ? null : 1,
+                overflow: preview
+                    ? TextOverflow.visible
+                    : TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: EfataPalette.textSecondary,
+                  fontWeight: FontWeight.w700,
                 ),
-                if (vehicleType != null && vehicleType.isNotEmpty)
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (pickupTime != null)
+                    _JobChip(
+                      icon: Icons.event_outlined,
+                      label: 'Pickup: $pickupTime',
+                      tone: EfataPalette.brandAccent,
+                    ),
                   _JobChip(
-                    icon: Icons.local_shipping_outlined,
-                    label: vehicleType,
-                    tone: EfataPalette.textSecondary,
+                    icon: Icons.payments_outlined,
+                    label: formatPrice(price),
+                    tone: EfataPalette.success,
                   ),
-                if (pickupPoint != null && dropoffPoint != null)
-                  _RouteEtaChipGroup(
-                    driverPoint: driverPoint,
+                  if (vehicleType != null && vehicleType.isNotEmpty)
+                    _JobChip(
+                      icon: Icons.local_shipping_outlined,
+                      label: vehicleType,
+                      tone: EfataPalette.textSecondary,
+                    ),
+                  if (pickupPoint != null && dropoffPoint != null)
+                    _RouteEtaChipGroup(
+                      driverPoint: driverPoint,
+                      pickupPoint: pickupPoint,
+                      dropoffPoint: dropoffPoint,
+                    ),
+                ],
+              ),
+              if (!preview && pickupPoint != null && dropoffPoint != null) ...[
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: () => _showJobMapPreview(
                     pickupPoint: pickupPoint,
                     dropoffPoint: dropoffPoint,
+                    driverPoint: driverPoint,
+                    details: _buildJobCard(
+                      context,
+                      jobId,
+                      data,
+                      driverId,
+                      driverPoint,
+                      preview: true,
+                    ),
                   ),
-              ],
-            ),
-            if (pickupPoint != null && dropoffPoint != null) ...[
-              const SizedBox(height: 10),
-              TextButton.icon(
-                onPressed: () => _showJobMapPreview(
-                  pickupPoint: pickupPoint,
-                  dropoffPoint: dropoffPoint,
-                  driverPoint: driverPoint,
-                  pickup: pickup,
-                  dropoff: dropoff,
+                  icon: const Icon(Icons.map_outlined),
+                  label: const Text('View route'),
                 ),
-                icon: const Icon(Icons.map_outlined),
-                label: const Text('View route'),
+              ],
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () async {
+                        if (pickupTime != null) {
+                          final confirmed = await showDialog<bool>(
+                            context: context,
+                            builder: (dialogContext) => AlertDialog(
+                              title: const Text('Accept scheduled pickup?'),
+                              content: Text('Pickup: $pickupTime'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () =>
+                                      Navigator.pop(dialogContext, true),
+                                  child: const Text('Accept'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (!mounted || confirmed != true) return;
+                        }
+                        await acceptJob(jobId, driverId);
+                      },
+                      child: const Text("Accept"),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () async {
+                        await hideJobForDriver(jobId, driverId);
+                        if (mounted &&
+                            preview &&
+                            _hiddenApiJobs.contains(jobId))
+                          DashboardStage.of(this.context)?.close();
+                      },
+                      child: const Text("Reject"),
+                    ),
+                  ),
+                ],
               ),
             ],
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      if (pickupTime != null) {
-                        final confirmed = await showDialog<bool>(
-                          context: context,
-                          builder: (dialogContext) => AlertDialog(
-                            title: const Text('Accept scheduled pickup?'),
-                            content: Text('Pickup: $pickupTime'),
-                            actions: [
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.pop(dialogContext, false),
-                                child: const Text('Cancel'),
-                              ),
-                              FilledButton(
-                                onPressed: () =>
-                                    Navigator.pop(dialogContext, true),
-                                child: const Text('Accept'),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (!mounted || confirmed != true) return;
-                      }
-                      await acceptJob(jobId, driverId);
-                    },
-                    child: const Text("Accept"),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () async {
-                      await hideJobForDriver(jobId, driverId);
-                    },
-                    child: const Text("Reject"),
-                  ),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -698,52 +710,6 @@ class _JobChip extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PreviewRouteRow extends StatelessWidget {
-  const _PreviewRouteRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(
-          label == 'Pickup' ? Icons.inventory_2_outlined : Icons.flag_outlined,
-          color: EfataPalette.brandAccent,
-          size: 19,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  color: EfataPalette.textSubtle,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                value,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: EfataPalette.ink,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

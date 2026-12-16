@@ -2,7 +2,7 @@ import { parseDriverInspection } from '../lib/driver-inspection.mjs';
 import { allowedOrigins, authenticate, bearerToken, handleOptions, prepareApi, readJson, sendJson } from '../lib/api-http.mjs';
 import { createRuntime } from '../lib/runtime.mjs';
 
-export function createMeHandler({ verify, getMe, updateProfile, requestEmailChange, syncCustomerEmail, isEmailAvailable, origins = allowedOrigins() } = {}) {
+export function createMeHandler({ verify, getMe, updatePreferences, updateProfile, requestEmailChange, syncCustomerEmail, isEmailAvailable, origins = allowedOrigins() } = {}) {
   return async function me(req, res) {
     if (handleOptions(req, res, ['GET', 'PATCH'], origins)) return;
     if (!prepareApi(req, res, origins)) return sendJson(res, 403, { error: 'origin_not_allowed' });
@@ -16,6 +16,18 @@ export function createMeHandler({ verify, getMe, updateProfile, requestEmailChan
       if (!identity?.uid) return sendJson(res, 401, { error: 'session_invalid' });
       if (req.method === 'PATCH') {
         const body = await readJson(req, 16 * 1024);
+        if (Object.hasOwn(body ?? {}, 'preferences')) {
+          const values = body.preferences;
+          if (Object.keys(body).length !== 1 || !values || typeof values !== 'object' ||
+              Array.isArray(values) || !Object.keys(values).length ||
+              Object.entries(values).some(([key, value]) =>
+                !['mapBackground', 'orderNotificationsEnabled'].includes(key) || typeof value !== 'boolean')) {
+            return sendJson(res, 400, { error: 'invalid_preferences' });
+          }
+          if (!updatePreferences) return sendJson(res, 503, { error: 'api_not_configured' });
+          const preferences = await updatePreferences(identity.uid, values);
+          return sendJson(res, 200, { preferences });
+        }
         if (body && typeof body === 'object' && Object.hasOwn(body, 'email')) {
           const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
           if (Object.keys(body).length !== 1 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -67,6 +79,7 @@ const runtime = createRuntime();
 export default createMeHandler(runtime ? {
   verify: runtime.verify,
   getMe: runtime.repository.getMe,
+  updatePreferences: runtime.repository.updatePreferences,
   updateProfile: runtime.repository.updateProfile,
   requestEmailChange: runtime.requestEmailChange,
   syncCustomerEmail: runtime.repository.syncCustomerEmail,

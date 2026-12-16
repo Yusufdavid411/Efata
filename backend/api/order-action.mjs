@@ -20,10 +20,18 @@ export function createOrderActionHandler({ verify, transitionOrder, origins = al
       const identity = await authenticate(req, verify);
       if (!identity?.uid) return sendJson(res, 401, { error: 'session_invalid' });
       const body = await readJson(req, 16 * 1024);
-      if (!uuid.test(body.orderId ?? '') || !actions.has(body.action)) {
+      if (!uuid.test(body.orderId ?? '') || !actions.has(body.action) ||
+          (body.action === 'complete' && body.paymentReceived != null &&
+            typeof body.paymentReceived !== 'boolean') ||
+          (body.action !== 'complete' && body.paymentReceived != null)) {
         return sendJson(res, 400, { error: 'invalid_action' });
       }
-      const order = await transitionOrder({ uid: identity.uid, orderId: body.orderId, action: body.action });
+      const order = await transitionOrder({
+        uid: identity.uid,
+        orderId: body.orderId,
+        action: body.action,
+        ...(body.paymentReceived !== undefined && { paymentReceived: body.paymentReceived }),
+      });
       return sendJson(res, 200, { order });
     } catch (error) {
       if (error instanceof ApiError || error?.statusCode) {

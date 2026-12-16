@@ -23,11 +23,17 @@ class SettingsScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 10),
-              const Card(
-                child: ListTile(
-                  leading: Icon(Icons.light_mode_outlined),
-                  title: Text('Light appearance'),
-                  subtitle: Text('Efata uses a white background.'),
+              Card(
+                child: SwitchListTile(
+                  secondary: const Icon(Icons.map_outlined),
+                  title: const Text('Map background'),
+                  subtitle: Text(
+                    appSettingsController.pendingSync
+                        ? 'Saved on this device. Sync will retry at sign-in.'
+                        : 'Show the map behind dashboard shortcuts.',
+                  ),
+                  value: appSettingsController.mapBackground,
+                  onChanged: appSettingsController.updateMapBackground,
                 ),
               ),
               if (!isPassenger) ...[

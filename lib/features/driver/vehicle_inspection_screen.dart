@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'widgets/verified_badge.dart';
 
 class VehicleInspectionScreen extends StatefulWidget {
   const VehicleInspectionScreen({
@@ -263,8 +264,13 @@ class _VehicleInspectionScreenState extends State<VehicleInspectionScreen> {
                       : 'Replace driver licence',
                 ),
               ),
-              if (widget.initialProfile['licenseReviewStatus'] == 'verified')
-                const Text('Licence verified by Efata'),
+              if (widget.initialProfile['licenseReviewStatus'] == 'verified' &&
+                  licence != null &&
+                  licence == widget.initialProfile['licenseUrl'])
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: VerifiedBadge(label: 'Licence verified'),
+                ),
             ]),
             const SizedBox(height: 16),
             section('Vehicle and documents', [

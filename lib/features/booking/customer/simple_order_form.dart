@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_palette.dart';
+import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import '../../../core/models/efata_api_models.dart';
 import '../../../shared/widgets/vehicle_illustration.dart';
 import 'package:geolocator/geolocator.dart';
@@ -13,7 +14,12 @@ import 'package:logistics_app/core/services/efata_api_client.dart';
 import 'package:logistics_app/core/services/efata_session.dart';
 import 'package:logistics_app/core/services/location_service.dart';
 import 'package:logistics_app/core/services/place_suggestion_service.dart';
-import 'package:logistics_app/features/map/map_picker_screen.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../../core/services/google_route_service.dart';
+import '../../transport/transport_directions_screen.dart'
+    show transportDirectionsBounds;
+import 'widgets/booking_panel.dart';
+import 'widgets/bus_hire_request.dart';
 import 'package:logistics_app/features/tracking/track_delivery_screen.dart';
 
 class SimpleOrderForm extends StatefulWidget {
@@ -22,6 +28,8 @@ class SimpleOrderForm extends StatefulWidget {
     this.embedded = false,
     this.scheduleOnOpen = false,
     this.initialScheduledFor,
+    this.dispatchRide = false,
+    this.busHire = false,
     this.previousOrder,
     this.initialPickup,
     this.initialPickupLat,
@@ -34,6 +42,8 @@ class SimpleOrderForm extends StatefulWidget {
   final bool embedded;
   final bool scheduleOnOpen;
   final DateTime? initialScheduledFor;
+  final bool dispatchRide;
+  final bool busHire;
   final EfataOrder? previousOrder;
   final String? initialPickup;
   final double? initialPickupLat;
@@ -69,6 +79,119 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
   bool isLocatingCurrent = false;
   bool isSubmitting = false;
   Uint8List? _parcelPhoto;
+
+  bool get _dispatch =>
+      widget.dispatchRide || widget.previousOrder?.vehicleType == 'Motorbike';
+  bool _moving = false;
+  final _access = TextEditingController();
+  String _load = 'A few items';
+  bool _helpers = false;
+  bool _choosingPoint = false;
+  int _locationRevision = 0;
+  GoogleMapController? _map;
+  GoogleRouteResult? _route;
+  bool _routeUnavailable = false;
+  int _version = 0;
+  BookingPanelStop _panel = BookingPanelStop.review;
+
+  LatLng? get _from => pickupLat == null || pickupLng == null
+      ? null
+      : LatLng(pickupLat!, pickupLng!);
+  LatLng? get _to => dropoffLat == null || dropoffLng == null
+      ? null
+      : LatLng(dropoffLat!, dropoffLng!);
+
+  String get _description => !_moving
+      ? itemController.text.trim()
+      : [
+          'Home move • $_load',
+          itemController.text.trim(),
+          if (_access.text.trim().isNotEmpty) 'Access: ${_access.text.trim()}',
+          'Loading help requested: ${_helpers ? "yes" : "no"}',
+        ].join('\n');
+
+  void _fit() {
+    final from = _from, to = _to;
+    final point = from ?? to;
+    if (point == null || _map == null) return;
+    final points =
+        _route?.points ?? [if (from != null) from, if (to != null) to];
+    if (points.length < 2 || from == to) {
+      _map!.animateCamera(CameraUpdate.newLatLngZoom(point, 15));
+      return;
+    }
+    final bounds = transportDirectionsBounds(points);
+    if (bounds != null)
+      _map!.animateCamera(CameraUpdate.newLatLngBounds(bounds, 34));
+  }
+
+  Future<void> _updateRoute(int version, LatLng from, LatLng to) async {
+    GoogleRouteResult? result;
+    try {
+      result = await GoogleRouteService.routeBetween(pickup: from, dropoff: to);
+    } catch (_) {
+      // Keep both pins and the user's entries when routing is unavailable.
+    }
+    if (!mounted || version != _version) return;
+    setState(() {
+      _route = result;
+      _routeUnavailable = result == null;
+    });
+    _fit();
+  }
+
+  void _mapTap(LatLng point) {
+    if (isSubmitting) return;
+    final label =
+        'Map pin (${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)})';
+    selectSuggestion(
+      PlaceSuggestion(
+        title: label,
+        subtitle: '',
+        address: label,
+        latitude: point.latitude,
+        longitude: point.longitude,
+      ),
+      isPickup: activeSearch == 'pickup',
+    );
+  }
+
+  Future<void> _busSchedule() async {
+    final now = DateTime.now();
+    final day = await showDatePicker(
+      context: context,
+      initialDate: now,
+      firstDate: now,
+      lastDate: now.add(const Duration(days: 365)),
+      helpText: 'Bus pickup date',
+    );
+    if (day == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(now.add(const Duration(hours: 1))),
+      helpText: 'Bus pickup time',
+    );
+    if (time == null || !mounted) return;
+    final date = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+    if (!date.isAfter(DateTime.now())) {
+      AppNotificationBannerService.error('Choose a pickup time in the future.');
+      return;
+    }
+    setState(() {
+      scheduledPickupAt = date;
+      scheduleLabel =
+          '${MaterialLocalizations.of(context).formatMediumDate(date)} · ${time.format(context)}';
+    });
+  }
+
+  void _pickOnMap() {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      isTypingLocation = false;
+      _choosingPoint = true;
+      _panel = BookingPanelStop.compact;
+    });
+  }
 
   Future<void> _chooseParcelPhoto() async {
     try {
@@ -123,10 +246,12 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
   @override
   void initState() {
     super.initState();
+    if (_dispatch) vehicleType = 'Motorbike';
     final previous = widget.previousOrder;
     if (widget.initialScheduledFor case final DateTime scheduled) {
       scheduledPickupAt = scheduled;
-      scheduleLabel = '${_dayLabel(scheduled)}, ${_formatTimeOfDay(TimeOfDay.fromDateTime(scheduled))}';
+      scheduleLabel =
+          '${_scheduledDayLabel(scheduled)}, ${_scheduledTimeLabel(TimeOfDay.fromDateTime(scheduled))}';
     }
     if (previous != null) {
       pickupController.text = previous.pickup;
@@ -155,6 +280,12 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
       }
     }
     loadRecentPlaces();
+    if (pickupLat == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && pickupLat == null)
+          unawaited(useCurrentLocation(isPickup: true, automatic: true));
+      });
+    }
     if (widget.scheduleOnOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(openSchedulePicker());
@@ -242,12 +373,14 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
   }
 
   void onLocationTyped(String value, {required bool isPickup}) {
+    if (isPickup) _locationRevision++;
+    _choosingPoint = false;
     final debounce = isPickup ? pickupDebounce : dropoffDebounce;
     debounce?.cancel();
 
     setState(() {
       activeSearch = isPickup ? 'pickup' : 'dropoff';
-      isTypingLocation = value.trim().isNotEmpty;
+      isTypingLocation = true;
       if (isPickup) {
         pickupLat = null;
         pickupLng = null;
@@ -266,7 +399,12 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
   }
 
   void selectSuggestion(PlaceSuggestion suggestion, {required bool isPickup}) {
+    if (isPickup) _locationRevision++;
     setState(() {
+      _choosingPoint = false;
+      activeSearch = isPickup
+          ? 'dropoff'
+          : (pickupLat == null ? 'pickup' : 'dropoff');
       if (isPickup) {
         pickupController.text = suggestion.address;
         pickupLat = suggestion.latitude;
@@ -285,45 +423,24 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
     });
   }
 
-  Future<void> openMapPicker(bool isPickup) async {
-    final result = await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const MapPickerScreen()),
+  Future<void> useCurrentLocation({
+    required bool isPickup,
+    bool automatic = false,
+  }) async {
+    final revision = ++_locationRevision;
+    setState(() => isLocatingCurrent = true);
+    final access = await LocationService.requestLocationAccess().catchError(
+      (_) => LocationAccessStatus.unavailable,
     );
 
     if (!mounted) return;
-
-    if (result != null && result is Map) {
-      setState(() {
-        if (isPickup) {
-          pickupController.text = result['address']?.toString() ?? '';
-          pickupLat = (result['latitude'] as num).toDouble();
-          pickupLng = (result['longitude'] as num).toDouble();
-          pickupSuggestions = [];
-        } else {
-          dropoffController.text = result['address']?.toString() ?? '';
-          dropoffLat = (result['latitude'] as num).toDouble();
-          dropoffLng = (result['longitude'] as num).toDouble();
-          dropoffSuggestions = [];
-        }
-
-        isTypingLocation = false;
-        calculateDistanceAndPrice();
-      });
-    }
-  }
-
-  Future<void> useCurrentLocation({required bool isPickup}) async {
-    setState(() {
-      activeSearch = isPickup ? 'pickup' : 'dropoff';
-      isLocatingCurrent = true;
-    });
-
-    final access = await LocationService.requestLocationAccess();
-
     if (access != LocationAccessStatus.granted) {
-      if (!mounted) return;
       setState(() => isLocatingCurrent = false);
+      if (automatic) {
+        if (pickupLat == null && !isTypingLocation)
+          setState(() => activeSearch = 'pickup');
+        return;
+      }
       AppNotificationBannerService.error(
         _locationAccessMessage(access),
         title: 'Location unavailable',
@@ -340,33 +457,38 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
       final label =
           'Current location (${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)})';
 
-      if (!mounted) return;
-
-      setState(() {
-        if (isPickup) {
+      if (!mounted || revision != _locationRevision) return;
+      if (automatic && pickupLat != null) return;
+      if (automatic && isTypingLocation) {
+        if (activeSearch == 'pickup') return;
+        setState(() {
           pickupController.text = label;
           pickupLat = position.latitude;
           pickupLng = position.longitude;
-          pickupSuggestions = [];
-        } else {
-          dropoffController.text = label;
-          dropoffLat = position.latitude;
-          dropoffLng = position.longitude;
-          dropoffSuggestions = [];
-        }
-
-        isTypingLocation = false;
-        isLocatingCurrent = false;
-        calculateDistanceAndPrice();
-        FocusScope.of(context).unfocus();
-      });
-    } catch (e) {
+          calculateDistanceAndPrice();
+        });
+      } else {
+        selectSuggestion(
+          PlaceSuggestion(
+            title: label,
+            subtitle: '',
+            address: label,
+            latitude: position.latitude,
+            longitude: position.longitude,
+          ),
+          isPickup: isPickup,
+        );
+      }
+    } catch (_) {
       if (!mounted) return;
-      setState(() => isLocatingCurrent = false);
-      AppNotificationBannerService.error(
-        e.toString().replaceFirst('Exception: ', ''),
-        title: 'Location unavailable',
-      );
+      if (automatic && pickupLat == null)
+        setState(() => activeSearch = 'pickup');
+      if (!automatic)
+        AppNotificationBannerService.error(
+          'Current location unavailable. Search or tap the map.',
+        );
+    } finally {
+      if (mounted) setState(() => isLocatingCurrent = false);
     }
   }
 
@@ -386,7 +508,17 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
   }
 
   void calculateDistanceAndPrice() {
-    if (pickupLat != null &&
+    if (_from != null && _to != null && _panel == BookingPanelStop.compact) {
+      _panel = BookingPanelStop.review;
+    }
+    final version = ++_version;
+    _route = null;
+    _routeUnavailable = false;
+    _fit();
+    if (_from != null && _to != null)
+      unawaited(_updateRoute(version, _from!, _to!));
+    if (!widget.busHire &&
+        pickupLat != null &&
         pickupLng != null &&
         dropoffLat != null &&
         dropoffLng != null) {
@@ -448,7 +580,7 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
         dropoff: dropoffController.text.trim(),
         dropoffLat: dropoffLat!,
         dropoffLng: dropoffLng!,
-        item: itemController.text.trim(),
+        item: _description,
         vehicleType: vehicleType,
         paymentMethod: paymentMethod,
         amount: estimatedPrice,
@@ -462,11 +594,10 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
         'Your delivery request has been created.',
         title: 'Request sent',
       );
-      Navigator.pushReplacement(
+      await DashboardStage.show(
         context,
-        MaterialPageRoute(
-          builder: (_) => TrackDeliveryScreen(orderId: order.id),
-        ),
+        TrackDeliveryScreen(orderId: order.id),
+        replace: true,
       );
       return;
     } on EfataApiException catch (error) {
@@ -516,6 +647,9 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
       return 'Choose a drop-off location from suggestions, current location, or map.';
     }
 
+    if (_from == _to) return 'Choose different pickup and destination points.';
+    if (_description.length > 2000)
+      return 'Please shorten the load description.';
     if (itemText.isEmpty) {
       return 'Tell us what you are sending before requesting delivery.';
     }
@@ -524,6 +658,10 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
   }
 
   Future<void> openSchedulePicker() async {
+    if (widget.busHire) {
+      await _busSchedule();
+      return;
+    }
     final result = await showModalBottomSheet<_PickupSchedule>(
       context: context,
       isScrollControlled: true,
@@ -549,187 +687,397 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
     dropoffDebounce?.cancel();
     pickupController.dispose();
     dropoffController.dispose();
+    _access.dispose();
     itemController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final query = activeSearch == 'pickup'
-        ? pickupController.text.trim()
-        : dropoffController.text.trim();
     final suggestions = activeSearch == 'pickup'
         ? pickupSuggestions
         : dropoffSuggestions;
     final activeIsPickup = activeSearch == 'pickup';
-    final activeSelected = activeIsPickup
-        ? pickupLat != null
-        : dropoffLat != null;
-    final showLocationTools = isTypingLocation || !activeSelected;
-
-    final content = SafeArea(
-      child: Column(
-        children: [
-          _RouteSearchHeader(
-            scheduleLabel: scheduleLabel,
-            pickupController: pickupController,
-            dropoffController: dropoffController,
-            pickupSelected: pickupLat != null,
-            dropoffSelected: dropoffLat != null,
-            onScheduleTap: openSchedulePicker,
-            onPickupFocus: () {
-              setState(() {
-                activeSearch = 'pickup';
-                pickupSuggestions = [];
-                isTypingLocation = false;
-              });
-            },
-            onDropoffFocus: () {
-              setState(() {
-                activeSearch = 'dropoff';
-                dropoffSuggestions = [];
-                isTypingLocation = false;
-              });
-            },
-            onPickupChanged: (value) => onLocationTyped(value, isPickup: true),
-            onDropoffChanged: (value) =>
-                onLocationTyped(value, isPickup: false),
-            onClearDropoff: () {
-              setState(() {
-                dropoffController.clear();
-                dropoffLat = null;
-                dropoffLng = null;
-                dropoffSuggestions = [];
-                isTypingLocation = false;
-                calculateDistanceAndPrice();
-              });
-            },
-          ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-              children: [
-                if (showLocationTools)
-                  _SearchActionTile(
-                    icon: Icons.my_location_rounded,
-                    title: isLocatingCurrent
-                        ? 'Finding your location...'
-                        : 'Use my current location',
-                    subtitle: activeIsPickup
-                        ? 'Set pickup to exactly where you are standing.'
-                        : 'Set drop-off to exactly where you are standing.',
-                    onTap: isLocatingCurrent
-                        ? null
-                        : () => useCurrentLocation(isPickup: activeIsPickup),
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final showSearch = isTypingLocation && !_choosingPoint;
+    final from = _from, to = _to;
+    final title = widget.busHire
+        ? 'Executive Bus Hire'
+        : _dispatch
+        ? 'Dispatch Ride'
+        : 'Send Goods';
+    final content = LayoutBuilder(
+      builder: (context, box) {
+        final editingDetails = keyboard && !showSearch && !_choosingPoint;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: DashboardMapLayer(
+                map: GoogleMap(
+                  initialCameraPosition: CameraPosition(
+                    target: from ?? const LatLng(9.0765, 7.3986),
+                    zoom: from == null ? 5.5 : 15,
                   ),
-                if (isTypingLocation && suggestions.isEmpty && query.isNotEmpty)
-                  _SearchActionTile(
-                    icon: Icons.search_rounded,
-                    title: 'Set "$query" on map',
-                    subtitle:
-                        'Drop the pin exactly where the driver should go.',
-                    onTap: () => openMapPicker(activeIsPickup),
-                  )
-                else if (isTypingLocation)
-                  ...suggestions.map(
-                    (suggestion) => _PlaceSuggestionTile(
-                      suggestion: suggestion,
-                      onTap: () => selectSuggestion(
-                        suggestion,
-                        isPickup: activeIsPickup,
+                  onMapCreated: (controller) {
+                    _map = controller;
+                    _fit();
+                  },
+                  onTap: _mapTap,
+                  myLocationButtonEnabled: false,
+                  mapToolbarEnabled: false,
+                  zoomControlsEnabled: false,
+                  padding: keyboard
+                      ? EdgeInsets.zero
+                      : EdgeInsets.only(
+                          top: box.maxHeight * .32,
+                          bottom: _panel.mapInset(box.maxHeight),
+                        ),
+                  markers: {
+                    if (from != null)
+                      Marker(
+                        markerId: const MarkerId('pickup'),
+                        position: from,
+                        infoWindow: const InfoWindow(title: 'Pickup'),
+                        icon: BitmapDescriptor.defaultMarkerWithHue(
+                          BitmapDescriptor.hueGreen,
+                        ),
+                      ),
+                    if (to != null)
+                      Marker(
+                        markerId: const MarkerId('destination'),
+                        position: to,
+                        infoWindow: const InfoWindow(title: 'Destination'),
+                      ),
+                  },
+                  polylines: {
+                    if (_route case final route?)
+                      Polyline(
+                        polylineId: const PolylineId('route'),
+                        points: route.points,
+                        width: 5,
+                        color: EfataPalette.brandAccent,
+                      ),
+                  },
+                ),
+              ),
+            ),
+            if (!editingDetails)
+              Positioned(
+                top: 0,
+                left: 12,
+                right: 12,
+                child: DashboardMotion(
+                  edge: AxisDirection.up,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: box.maxHeight * (showSearch ? 1 : .52),
+                    ),
+                    child: Material(
+                      elevation: 3,
+                      borderRadius: BorderRadius.circular(18),
+                      clipBehavior: Clip.antiAlias,
+                      child: SingleChildScrollView(
+                        primary: false,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (showSearch)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton.icon(
+                                  onPressed: () {
+                                    FocusScope.of(context).unfocus();
+                                    setState(() => isTypingLocation = false);
+                                  },
+                                  icon: const Icon(Icons.close),
+                                  label: const Text('Close search'),
+                                ),
+                              ),
+                            _RouteSearchHeader(
+                              scheduleLabel:
+                                  widget.busHire && scheduledPickupAt == null
+                                  ? 'Choose pickup time'
+                                  : scheduleLabel,
+                              pickupController: pickupController,
+                              dropoffController: dropoffController,
+                              pickupSelected: pickupLat != null,
+                              dropoffSelected: dropoffLat != null,
+                              onScheduleTap: openSchedulePicker,
+                              onPickupFocus: () {
+                                setState(() {
+                                  activeSearch = 'pickup';
+                                  pickupSuggestions = [];
+                                  _choosingPoint = false;
+                                  isTypingLocation = true;
+                                });
+                              },
+                              onDropoffFocus: () {
+                                setState(() {
+                                  activeSearch = 'dropoff';
+                                  dropoffSuggestions = [];
+                                  _choosingPoint = false;
+                                  isTypingLocation = true;
+                                });
+                              },
+                              onPickupChanged: (value) =>
+                                  onLocationTyped(value, isPickup: true),
+                              onDropoffChanged: (value) =>
+                                  onLocationTyped(value, isPickup: false),
+                              onClearDropoff: () {
+                                setState(() {
+                                  activeSearch = 'dropoff';
+                                  dropoffController.clear();
+                                  dropoffLat = null;
+                                  dropoffLng = null;
+                                  dropoffSuggestions = [];
+                                  _choosingPoint = false;
+                                  isTypingLocation = true;
+                                  calculateDistanceAndPrice();
+                                });
+                              },
+                            ),
+
+                            if (showSearch) ...[
+                              for (final place in suggestions)
+                                _PlaceSuggestionTile(
+                                  suggestion: place,
+                                  onTap: () => selectSuggestion(
+                                    place,
+                                    isPickup: activeIsPickup,
+                                  ),
+                                ),
+                              _SearchActionTile(
+                                icon: Icons.add_location_alt_outlined,
+                                title: 'Choose on this map',
+                                subtitle: activeIsPickup
+                                    ? 'Tap your pickup point.'
+                                    : 'Tap your destination.',
+                                onTap: _pickOnMap,
+                              ),
+                              _SearchActionTile(
+                                icon: Icons.my_location,
+                                title: isLocatingCurrent
+                                    ? 'Locating…'
+                                    : 'Use my location',
+                                subtitle: activeIsPickup
+                                    ? 'For pickup'
+                                    : 'For destination',
+                                onTap: isLocatingCurrent
+                                    ? null
+                                    : () => useCurrentLocation(
+                                        isPickup: activeIsPickup,
+                                      ),
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                if (isTypingLocation && query.isNotEmpty) ...[
-                  _SearchActionTile(
-                    icon: Icons.search_rounded,
-                    title: 'Get more results for $query',
-                    subtitle: 'Use the map to confirm the exact point.',
-                    onTap: () => openMapPicker(activeIsPickup),
-                  ),
-                ],
-                if (showLocationTools)
-                  _SearchActionTile(
-                    icon: Icons.add_location_alt_outlined,
-                    title: 'Set location on map',
-                    subtitle: activeIsPickup
-                        ? 'Choose the pickup point manually.'
-                        : 'Choose the drop-off point manually.',
-                    onTap: () => openMapPicker(activeIsPickup),
-                  ),
-                const SizedBox(height: 12),
-                _ShipmentDetailsSection(
-                  itemController: itemController,
-                  vehicleType: vehicleType,
-                  paymentMethod: paymentMethod,
-                  onVehicleChanged: (value) {
-                    if (value == null) return;
-                    setState(() => vehicleType = value);
-                  },
-                  onPaymentChanged: (value) {
-                    if (value == null) return;
-                    setState(() => paymentMethod = value);
-                  },
                 ),
-                const SizedBox(height: 12),
-                _EstimateCard(
-                  distanceKm: distanceKm,
-                  estimatedPrice: estimatedPrice,
-                  paymentMethod: paymentMethod,
-                  scheduleLabel: scheduleLabel,
-                ),
-                ListTile(
-                  leading: _parcelPhoto == null
-                      ? const Icon(Icons.add_a_photo_outlined)
-                      : Image.memory(
-                          _parcelPhoto!,
-                          width: 42,
-                          height: 42,
-                          fit: BoxFit.cover,
-                        ),
-                  title: Text(
-                    _parcelPhoto == null
-                        ? 'Add parcel photo (optional)'
-                        : 'Replace parcel photo',
-                  ),
-                  onTap: isSubmitting ? null : _chooseParcelPhoto,
-                  trailing: _parcelPhoto == null
-                      ? null
-                      : IconButton(
-                          tooltip: 'Remove parcel photo',
-                          onPressed: isSubmitting
-                              ? null
-                              : () => setState(() => _parcelPhoto = null),
-                          icon: const Icon(Icons.close),
-                        ),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  onPressed: isSubmitting ? null : submitOrder,
-                  icon: isSubmitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check_circle_outline_rounded),
-                  label: Text(
-                    isSubmitting ? 'Creating request...' : 'Request Delivery',
+              ),
+            if (!keyboard)
+              Positioned(
+                right: 14,
+                top: box.maxHeight * .42,
+                child: DashboardMotion(
+                  edge: AxisDirection.right,
+                  child: IconButton.filledTonal(
+                    tooltip: 'Fit route',
+                    onPressed: _fit,
+                    icon: const Icon(Icons.center_focus_strong),
                   ),
                 ),
-              ],
+              ),
+            Positioned.fill(
+              key: const ValueKey('shipment-sheet'),
+              child: Offstage(
+                offstage: showSearch,
+                child: DashboardMotion(
+                  edge: AxisDirection.left,
+                  child: BookingPanel(
+                    stop: _panel,
+                    onSettled: (stop) => setState(() => _panel = stop),
+                    editing: editingDetails,
+                    title: _choosingPoint
+                        ? (activeIsPickup ? 'Pin pickup' : 'Pin destination')
+                        : widget.busHire
+                        ? 'Group details'
+                        : _dispatch
+                        ? 'Parcel details'
+                        : _moving
+                        ? 'Home move'
+                        : 'Load details',
+                    amount: widget.busHire || estimatedPrice <= 0
+                        ? null
+                        : '₦${estimatedPrice.toStringAsFixed(0)}',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_choosingPoint || from == null || to == null)
+                          Text(
+                            isLocatingCurrent
+                                ? 'Finding your location…'
+                                : activeIsPickup
+                                ? 'Tap the map to set pickup.'
+                                : 'Search or tap the map for your destination.',
+                          ),
+                        if (_routeUnavailable)
+                          const Text(
+                            'Road preview unavailable. Check both pins.',
+                          ),
+                        if (_route case final route?)
+                          Text(
+                            '${route.distanceKm.toStringAsFixed(1)} km by road · ${route.durationMinutes} min',
+                          ),
+                        const SizedBox(height: 10),
+                        if (widget.busHire)
+                          BusHireRequest(
+                            key: const ValueKey('bus-hire'),
+                            route: from == null || to == null || from == to
+                                ? null
+                                : 'Pickup: ${pickupController.text} (${from.latitude}, ${from.longitude})\nDestination: ${dropoffController.text} (${to.latitude}, ${to.longitude})',
+                            departure: scheduledPickupAt,
+                            schedule: openSchedulePicker,
+                          )
+                        else ...[
+                          if (!_dispatch) ...[
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              value: _moving,
+                              title: const Text('Moving home?'),
+                              subtitle: const Text(
+                                'Furniture, boxes and apartment moves',
+                              ),
+                              onChanged: (v) => setState(() => _moving = v),
+                            ),
+                            if (_moving) ...[
+                              DropdownButtonFormField<String>(
+                                initialValue: _load,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Load size',
+                                ),
+                                items: [
+                                  for (final size in [
+                                    'A few items',
+                                    'Studio or one room',
+                                    'Two rooms',
+                                    'Three or more rooms',
+                                  ])
+                                    DropdownMenuItem(
+                                      value: size,
+                                      child: Text(
+                                        size,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                ],
+                                onChanged: (v) => setState(() => _load = v!),
+                              ),
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _access,
+                                maxLines: 2,
+                                decoration: const InputDecoration(
+                                  labelText: 'Access at both addresses',
+                                  hintText: 'Floors, stairs, lifts or parking',
+                                ),
+                              ),
+                              CheckboxListTile(
+                                contentPadding: EdgeInsets.zero,
+                                value: _helpers,
+                                title: const Text('Request loading help'),
+                                subtitle: const Text(
+                                  'Confirm help and any extra cost with your driver.',
+                                ),
+                                onChanged: (v) => setState(() => _helpers = v!),
+                              ),
+                            ],
+                          ],
+                          _ShipmentDetailsSection(
+                            itemController: itemController,
+                            vehicleType: vehicleType,
+                            dispatchRide: _dispatch,
+                            paymentMethod: paymentMethod,
+                            onVehicleChanged: (value) {
+                              if (value == null) return;
+                              setState(() => vehicleType = value);
+                            },
+                            onPaymentChanged: (value) {
+                              if (value == null) return;
+                              setState(() => paymentMethod = value);
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          _EstimateCard(
+                            distanceKm: distanceKm,
+                            estimatedPrice: estimatedPrice,
+                            paymentMethod: paymentMethod,
+                            scheduleLabel: scheduleLabel,
+                          ),
+                          ListTile(
+                            leading: _parcelPhoto == null
+                                ? const Icon(Icons.add_a_photo_outlined)
+                                : Image.memory(
+                                    _parcelPhoto!,
+                                    width: 42,
+                                    height: 42,
+                                    fit: BoxFit.cover,
+                                  ),
+                            title: Text(
+                              _parcelPhoto == null
+                                  ? 'Add load photo (optional)'
+                                  : 'Replace load photo',
+                            ),
+                            onTap: isSubmitting ? null : _chooseParcelPhoto,
+                            trailing: _parcelPhoto == null
+                                ? null
+                                : IconButton(
+                                    tooltip: 'Remove load photo',
+                                    onPressed: isSubmitting
+                                        ? null
+                                        : () => setState(
+                                            () => _parcelPhoto = null,
+                                          ),
+                                    icon: const Icon(Icons.close),
+                                  ),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton.icon(
+                            onPressed: isSubmitting ? null : submitOrder,
+                            icon: isSubmitting
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.check_circle_outline_rounded,
+                                  ),
+                            label: Text(
+                              isSubmitting
+                                  ? 'Creating request...'
+                                  : 'Request Delivery',
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
-
-    if (widget.embedded) return content;
-
-    return Scaffold(
-      appBar: AppBar(title: const Text("Where's it going?"), centerTitle: true),
-      body: content,
-    );
+    return widget.embedded
+        ? content
+        : MapWorkspace(title: Text(title), body: content);
   }
 }
 
@@ -788,7 +1136,7 @@ class _RouteSearchHeader extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.schedule_rounded, size: 19),
+                    const Icon(Icons.calendar_month_outlined, size: 19),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
@@ -1069,6 +1417,7 @@ class _ShipmentDetailsSection extends StatelessWidget {
   const _ShipmentDetailsSection({
     required this.itemController,
     required this.vehicleType,
+    required this.dispatchRide,
     required this.paymentMethod,
     required this.onVehicleChanged,
     required this.onPaymentChanged,
@@ -1076,6 +1425,7 @@ class _ShipmentDetailsSection extends StatelessWidget {
 
   final TextEditingController itemController;
   final String vehicleType;
+  final bool dispatchRide;
   final String paymentMethod;
   final ValueChanged<String?> onVehicleChanged;
   final ValueChanged<String?> onPaymentChanged;
@@ -1109,11 +1459,15 @@ class _ShipmentDetailsSection extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: vehicleType,
               decoration: const InputDecoration(labelText: 'Vehicle type'),
               items: [
                 for (final type in efataVehicleTypes.where(
-                  (type) => type != 'Mixer' || type == vehicleType,
+                  (type) => dispatchRide
+                      ? type == 'Motorbike'
+                      : type != 'Motorbike' &&
+                            (type != 'Mixer' || type == vehicleType),
                 ))
                   DropdownMenuItem(value: type, child: Text(type)),
               ],
@@ -1133,6 +1487,7 @@ class _ShipmentDetailsSection extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: paymentMethod,
               decoration: const InputDecoration(
                 labelText: 'Payment method',
@@ -1192,7 +1547,7 @@ class _EstimateCard extends StatelessWidget {
           _SummaryRow(label: 'Pickup', value: scheduleLabel),
           const SizedBox(height: 10),
           _SummaryRow(
-            label: 'Distance',
+            label: 'Direct distance',
             value: '${distanceKm.toStringAsFixed(2)} km',
           ),
           const SizedBox(height: 10),
@@ -1643,4 +1998,20 @@ String _month(DateTime date) {
     'Dec',
   ];
   return months[date.month - 1];
+}
+
+String _scheduledDayLabel(DateTime day) {
+  final now = DateTime.now();
+  final tomorrow = now.add(const Duration(days: 1));
+  bool sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+  if (sameDay(day, now)) return 'Today';
+  if (sameDay(day, tomorrow)) return 'Tomorrow';
+  return '${_weekday(day)} ${_month(day)} ${day.day}';
+}
+
+String _scheduledTimeLabel(TimeOfDay time) {
+  final hour = time.hourOfPeriod == 0 ? 12 : time.hourOfPeriod;
+  final minute = time.minute.toString().padLeft(2, '0');
+  return '$hour:$minute ${time.period == DayPeriod.am ? 'AM' : 'PM'}';
 }

@@ -26,7 +26,8 @@ function orderFields() {
     o.item_description as item, o.vehicle_type as "vehicleType",
     o.scheduled_for as "scheduledFor", o.distance_meters as "distanceMeters",
     o.duration_seconds as "durationSeconds", o.amount, o.payment_method as "paymentMethod",
-    o.payment_status as "paymentStatus", o.unread_for_customer as "unreadForCustomer",
+    o.payment_status as "paymentStatus", o.payment_destination as "paymentDestination",
+    o.unread_for_customer as "unreadForCustomer",
     o.unread_for_driver as "unreadForDriver", o.last_message as "lastMessage",
     o.last_message_at as "lastMessageAt", o.created_at as "createdAt",
     o.updated_at as "updatedAt", o.accepted_at as "acceptedAt",
@@ -51,6 +52,7 @@ export function createCoreRepository({ url, ca }) {
         a.display_name as "displayName", a.phone, a.photo_url as "photoUrl",
         a.email_verified as "emailVerified", a.profile_completed as "profileCompleted",
         a.account_status as "accountStatus",
+        to_jsonb(a)->'preferences' as preferences,
         case when cp.account_id is null then null else jsonb_build_object(
           'defaultPickupAddress', cp.default_pickup_address,
           'defaultPickupLat', cp.default_pickup_lat,
@@ -212,7 +214,7 @@ export function createCoreRepository({ url, ca }) {
     return result.rows[0];
   };
 
-  const transitionOrder = async ({ uid, orderId, action }) => {
+  const transitionOrder = async ({ uid, orderId, action, paymentReceived = false }) => {
     const client = await pool.connect();
     try {
       await client.query('begin');
@@ -249,7 +251,12 @@ export function createCoreRepository({ url, ca }) {
         if (actor.role !== 'driver' || order.driver_id !== actor.id || order.status !== 'inTransit') {
           throw new ApiError(409, 'order_cannot_complete');
         }
+        await client.query(`update efata.driver_profiles
+          set total_earnings=coalesce(total_earnings,0)+coalesce($2::numeric,0),updated_at=now()
+          where account_id=$1`, [actor.id, order.amount]);
         update = `status='completed',completed_at=now(),chat_closed_at=now(),
+          payment_status=case when $2::boolean and payment_destination='driver'
+            then 'paid' else payment_status end,
           unread_for_customer=0,unread_for_driver=0`;
       } else if (action === 'cancel' || action === 'withdraw') {
         const allowed = action === 'withdraw'
@@ -263,6 +270,7 @@ export function createCoreRepository({ url, ca }) {
         throw new ApiError(400, 'invalid_action');
       }
       const params = action === 'accept' ? [orderId, actor.id]
+        : action === 'complete' ? [orderId, paymentReceived]
         : ['cancel', 'withdraw'].includes(action) ? [orderId, actor.uid] : [orderId];
       const result = await client.query(`
         update efata.orders set ${update} where id=$1
@@ -640,6 +648,89 @@ export function createCoreRepository({ url, ca }) {
     requireMerchantPark: merchantAccess.requireMerchantPark });
   const cargoQuotes = createCargoQuotes({ pool, account, ApiError,
     requireMerchantPark: merchantAccess.requireMerchantPark });
+
+  const driverEarningsFor = async (driverId, client = pool) => {
+    const result = await client.query(`
+      select
+        count(*) filter (where o.status='completed')::int as "completedJobs",
+        coalesce(sum(o.amount) filter (where o.status='completed'), 0)::numeric(14,2) as "lifetimeEarned",
+        coalesce(sum(o.amount) filter (where o.status='completed'
+          and o.payment_destination='driver' and o.payment_status='paid'), 0)::numeric(14,2) as "paidDirectly",
+        coalesce(sum(o.amount) filter (where o.status='completed'
+          and o.payment_destination='driver' and o.payment_status<>'paid'), 0)::numeric(14,2) as "driverPaymentPending",
+        coalesce(sum(o.amount) filter (where o.status='completed'
+          and o.payment_destination='efata' and o.payment_status='paid'), 0)::numeric(14,2) as "efataCollected",
+        coalesce(sum(o.amount) filter (where o.status='completed'
+          and o.payment_destination='efata' and o.payment_status<>'paid'), 0)::numeric(14,2) as "efataPending",
+        coalesce(sum(o.amount) filter (where o.status='completed'
+          and date_trunc('month', o.completed_at)=date_trunc('month', now())), 0)::numeric(14,2) as "thisMonth",
+        coalesce((select sum(p.amount) from efata.payouts p
+          where p.driver_id=$1 and p.status in ('pending','approved','processing')), 0)::numeric(14,2) as "reservedPayouts",
+        coalesce((select sum(p.amount) from efata.payouts p
+          where p.driver_id=$1 and p.status='paid'), 0)::numeric(14,2) as "paidOut"
+      from efata.orders o where o.driver_id=$1
+    `, [driverId]);
+    const row = result.rows[0];
+    const efataCollected = Number(row.efataCollected);
+    const reservedPayouts = Number(row.reservedPayouts);
+    return {
+      completedJobs: row.completedJobs,
+      lifetimeEarned: row.lifetimeEarned,
+      paidDirectly: row.paidDirectly,
+      driverPaymentPending: row.driverPaymentPending,
+      efataCollected: row.efataCollected,
+      efataPending: row.efataPending,
+      thisMonth: row.thisMonth,
+      reservedPayouts: row.reservedPayouts,
+      paidOut: row.paidOut,
+      withdrawable: Math.max(0, efataCollected - reservedPayouts).toFixed(2),
+      minimumWithdrawal: '1000.00',
+    };
+  };
+
+  const getDriverEarnings = async (uid) => {
+    const actor = await account(uid);
+    if (!actor || actor.role !== 'driver' || actor.accountStatus !== 'active') {
+      throw new ApiError(403, 'driver_access_required');
+    }
+    return driverEarningsFor(actor.id);
+  };
+
+  const requestDriverPayout = async ({ uid, amount, withdrawAll = false }) => {
+    const client = await pool.connect();
+    try {
+      await client.query('begin');
+      const actor = await account(uid, client);
+      if (!actor || actor.role !== 'driver' || actor.accountStatus !== 'active') {
+        throw new ApiError(403, 'driver_access_required');
+      }
+      const profile = await client.query(
+        'select account_id from efata.driver_profiles where account_id=$1 for update', [actor.id]);
+      if (!profile.rowCount) throw new ApiError(403, 'driver_profile_required');
+      const earnings = await driverEarningsFor(actor.id, client);
+      const available = Number(earnings.withdrawable);
+      const requested = withdrawAll ? available : amount;
+      if (!Number.isFinite(requested) || requested <= 0 ||
+          Math.abs(Math.round(requested * 100) - requested * 100) > 0.000001) {
+        throw new ApiError(400, 'invalid_withdrawal_amount');
+      }
+      if (requested < 1000) throw new ApiError(409, 'minimum_withdrawal_not_met');
+      if (requested > available) throw new ApiError(409, 'insufficient_withdrawable_balance');
+      const payout = await client.query(`
+        insert into efata.payouts (driver_id,amount,metadata)
+        values ($1,$2,jsonb_build_object('source','driver_earnings_withdrawal'))
+        returning id,amount,status,requested_at as "requestedAt"
+      `, [actor.id, requested]);
+      await client.query('commit');
+      return { payout: payout.rows[0], earnings: await driverEarningsFor(actor.id) };
+    } catch (error) {
+      await client.query('rollback');
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+
   return {
     ...merchantAccess,
     ...bookingMessages,
@@ -661,9 +752,20 @@ export function createCoreRepository({ url, ca }) {
       return result;
     },
     getMe: account, bootstrapAccount, listOrders, getOrder, createOrder, transitionOrder,
+    getDriverEarnings, requestDriverPayout,
     listMessages, sendMessage, markMessagesRead,
     setDriverAvailability, updateDriverLocation, getDriverLocation,
     listAdminResource, performAdminAction,
+    async updatePreferences(uid, patch) {
+      const result = await pool.query(`
+        update efata.accounts set preferences = preferences || $2::jsonb
+        where supabase_auth_id = $1 and account_status = 'active'
+          and role in ('customer', 'driver')
+        returning preferences
+      `, [uid, JSON.stringify(patch)]);
+      if (!result.rowCount) throw new ApiError(403, 'account_unavailable');
+      return result.rows[0].preferences;
+    },
     async updateProfile(uid, data) {
       const client = await pool.connect();
       try {

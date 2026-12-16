@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 const efataVehicleTypes = [
+  'Motorbike',
   'Truck',
   'Tipper',
   'Petrol Tanker',
@@ -52,6 +53,22 @@ class _VehiclePainter extends CustomPainter {
     box(29, type == 'Pickup' ? 13 : 9, 15, type == 'Pickup' ? 9 : 13, teal);
     box(35, type == 'Pickup' ? 14 : 11, 6, 5, glass);
     switch (type) {
+      case 'Motorbike':
+        canvas.drawCircle(const Offset(12, 21), 5, paint..color = ink);
+        canvas.drawCircle(const Offset(38, 21), 5, paint..color = ink);
+        canvas.drawLine(
+          const Offset(12, 21),
+          const Offset(22, 14),
+          paint
+            ..color = teal
+            ..strokeWidth = 2.5,
+        );
+        canvas.drawLine(const Offset(22, 14), const Offset(30, 21), paint);
+        canvas.drawLine(const Offset(30, 21), const Offset(38, 21), paint);
+        canvas.drawLine(const Offset(21, 14), const Offset(30, 14), paint);
+        canvas.drawLine(const Offset(29, 14), const Offset(34, 11), paint);
+        canvas.drawLine(const Offset(19, 14), const Offset(16, 11), paint);
+        break;
       case 'Van':
         box(4, 8, 30, 13, teal);
         box(8, 10, 12, 5, glass);

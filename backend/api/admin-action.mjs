@@ -38,7 +38,7 @@ export function createAdminActionHandler({
         ...(review && { review, revision: body.revision }),
         note: typeof body.note === 'string' ? body.note.trim() : '',
         suspended: body.suspended,
-        rideClass: body.rideClass,
+        ...(body.rideClass !== undefined && { rideClass: body.rideClass }),
       });
       return sendJson(res, 200, { result });
     } catch (error) {

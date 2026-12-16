@@ -15,7 +15,7 @@ details. Keep production status and device-test evidence distinct.
   branch `main`, deployed separately at [admin.efata.io](https://admin.efata.io).
   Mobile and admin use [api.efata.io](https://api.efata.io). An app repo push does
   not change admin source; a phone receives new app code only through a new build.
-- **Next task:** Install the redesign on Android and run the two-role verification
+- **Next task:** Sign in to the Android debug build and run the two-role verification
   below. Do not redo the redesign or replace working services based on old screenshots.
 
 ## What we are building
@@ -415,7 +415,7 @@ before launch.
 - Both map views use a red device pin and the same palette for the same ordered park list. Discovery requests foreground location on entry, retains manual state selection, and lets passengers select a park before expanding the map. Park selection shows directions status and a separate Details entry point.
 - Removed external Maps links for passenger discovery and booking details. Both maps display only genuine road geometry and estimated time when the existing Routes service returns results; otherwise show an in-app unavailable state, with retry on the full-screen map. The local preview has no separate Google Routes credential configured; map tiles and route/ETA are separate. Do not represent the estimate as verified until a Nigeria route succeeds with the authorized provider.
 
-### Customer dashboard service cards
+### Earlier service card explorations (superseded by the December 16 dashboard)
 - Renamed Executive bus rental to Executive Bus Hire and hid “Coming soon” on the three placeholder tiles without enabling bookings. Service grid uses shared frosted backgrounds with green icons and labels, centered content, wider spacing, and subtle elevation. Tile sizes accommodate larger text; widget tests cover labels, callback availability, and narrow layouts.
 
 - Refined the glass cards: no shared gradient or shadow behind the grid, just a lighter, tighter shadow on each tile.
@@ -438,11 +438,9 @@ before launch.
 
 ## Local ride-hailing UX (requested December 15)
 
-The passenger dashboard uses a current-location map background and starts with
-**Ready to go?**. Support/settings icons are removed from that dashboard. Service
-shortcuts use separate **Rides**, **Send**, and **Travel** sections; Dispatch Ride
-is first, and the near-square three-column tiles match the reference proportions.
-Delivery status belongs on Orders instead of the ride-first home screen.
+The passenger dashboard starts with **Ready to go?** and groups Rides,
+Send and Travel. The profile holds support and settings. Delivery status
+belongs on Orders. See the final dashboard section below for service ordering.
 
 The taxi booking flow should keep its service context throughout: pickup and
 destination, a real road-route preview, Standard Ride and admin-assigned Efata
@@ -450,8 +448,7 @@ Executive choices, fares visible before selection, payment method, now/schedule,
 review and confirmation, driver matching, and live trip status. Switching from
 Rides to Send goods must take the passenger into the goods flow rather than
 showing goods-specific Send/Receive choices inside ride selection. Pickup defaults to the passenger's current location. Destination search and map
-picking stay on the ride screen. A dashboard Schedule action asks for Dispatch
-Ride, Efata Executive, or Send Goods before date and time. Today is the default;
+picking stay on the ride screen. Schedule asks for Ride, Dispatch Ride or Send Goods before date and time. Today is the default;
 a future time later the same day is valid. The ride screen keeps its calendar
 control and shows Today until the passenger selects another time.
 
@@ -459,7 +456,7 @@ Ride fares are to be configured by Admin per ride class using a base fare,
 per-kilometre rate, per-minute rate, and minimum fare. Efata Executive vehicles
 are staff-assigned. Ride availability and dispatch must use the existing nearby
 matching rule: approved and online driver, location no older than 10 minutes,
-same state, and within 35 km of pickup. Busy classes remain visible with their
+same state, starting with drivers within 35 km of pickup and expanding as described below. Busy classes remain visible with their
 fare but cannot be selected for immediate dispatch; scheduled trips may follow
 a separate assignment rule. The mobile dashboard grouping is being implemented;
 ride quotes, prices, dispatch, payment collection, and Admin configuration are
@@ -487,22 +484,77 @@ The separate taxi fare quote and booking APIs remain pending.
 
 ## Dashboard map and service scheduling update (December 16, 2026)
 
-The passenger dashboard map is the page background, centered on the device
-location when permission is granted. Its top begins with “Ready to go?”; the
-support/settings shortcuts are removed. Service tiles remain near-square and
-three columns wide on typical phone layouts, with Dispatch Ride first under
-Rides and separate Send and Travel sections. The dashboard Schedule action asks
-for Dispatch Ride, Efata Executive, or Send Goods, then asks for date and time.
-Today is preselected and later same-day times are accepted. Goods forms receive
-the chosen scheduled time.
+This section supersedes earlier dashboard drafts. Passenger and driver home
+start white. The map button switches the current session to a darkened map.
+Allow location access to centre it on the device. Online driver tracking
+remains separate. The driver controls sit above the scrolling review and
+jobs area with 20 logical pixels of separation. Sign-in scrolls on small screens.
 
-Ride booking shows the map behind its controls, preselects current pickup, and
-keeps pickup editing, destination search, map taps, and the route preview on the
-same screen. Its bottom schedule control uses a calendar icon and shows Today
-until a specific future date/time is selected. Driver home now uses a map as its
-background, with the online control floating over it and no “Driver Home” title.
-An offline driver's map location is device-local and is not sent to the API.
+- Rides contains Ride then Efata Executive. Standard is first in the normal
+  ride list. Staff assign Executive eligibility.
+- Send contains Dispatch Ride (motorbike), Send Goods and Executive Bus Hire.
+  The Moving home option stores load size, access and a request for help in
+  the order description alongside the normal load photo option. Direct distance
+  is used in the existing delivery estimate. A road preview depends on Routes.
+- Executive Bus Hire collects route, trip dates, purpose, group size and notes.
+  It sends a quote enquiry through the existing authenticated support API with
+  a stable request ID. Staff respond in My support requests. This does not
+  reserve a bus, calculate a rental fare or take payment.
+- Travel contains Interstate Travel then Interstate Cargo. Park selection,
+  road previews and directions share the dashboard map.
+- Schedule offers Ride, Dispatch Ride then Send Goods. Pick a future time
+  today or another day. Bus hire has its own departure and optional return.
+  Ride to Send Goods retains the selected points and scheduled time.
 
-These are source changes only. Dart/Flutter tooling is unavailable in the current
-shell; no Flutter formatting, analysis, tests, emulator run, or deployment was
-performed. Taxi fare quoting and booking API work remains pending.
+### Reuse the map and motion
+
+Use `DashboardStage.show` for map tasks and `MapWorkspace` for their controls.
+`DashboardMapLayer` supplies markers, routes, style, padding and tap handling to
+the single dashboard GoogleMap. The dashboard owns its native controller.
+Standalone routes outside the stage can mount their own map. Keep non-map
+dialogs, chat and checkout separate. Use `DashboardMotion` on each group.
+The heading and Schedule exit up, the content exits left, the assistant exits
+right and navigation exits down. The backdrop fades out as the dashboard
+clears, then controls arrive from their corresponding edges. Back reverses
+the transition. Reduced motion removes travel. Jobs and Orders use the shared
+`TripCard` for current and past trips.
+
+### Local verification
+
+All 49 Flutter tests passed with `flutter test --no-pub`. The tests cover
+narrow and large-text cards, driver spacing, map widget identity across task
+changes and Back, schedule order, moving options and the bus enquiry screen.
+Targeted Dart analysis reported informational lints only. A debug APK built
+and installed on Android emulators 5554 and 5556 and both cold starts succeeded.
+The Android build still warns about future Kotlin Gradle Plugin compatibility.
+Both emulators were at sign-in. Authenticated device interaction, live map
+tiles, road estimates, actual bus requests, taxi fares and dispatch remain
+unverified. No backend or production deployment was performed for this update.
+
+## Booking, dashboard and account preferences (December 16, 2026)
+
+This update replaces the session-only background behaviour above. Map bookings
+share a draggable panel with compact, review and expanded positions. The map
+workspace paints the bottom system inset to match the sheet. The bottom bar
+reserves 78 logical pixels plus the device inset. Current orders and jobs expand
+inline before opening tracking. The delivery overview filters the fetched orders
+by Active, Pending or Delivered. Expand and filter selections are temporary.
+
+Driver setup uses borderless rows. The account email flag and approved vehicle
+status control Verified badges. A separate Licence verified badge can appear
+during partial review and clears when replacing the file. Saved details, pending
+uploads and unavailable checks do not count as verified.
+
+Apply `20261216000200_account_preferences.sql` before enabling preference writes.
+The account bootstrap returns account preferences. Authenticated PATCH /api/me
+merges boolean mapBackground and orderNotificationsEnabled values for the active
+customer or driver. Per-account device storage retains unsynced changes for retry
+on sign-in. No database migration or production deployment was performed.
+Reconcile the divergent GitHub master history before merging, including the
+upstream admin exclusion for the Users API and email confirmation changes.
+
+All 60 Flutter tests and 37 backend tests passed. The updated debug APK built,
+installed and cold-started on emulators 5554 and 5556. Both stopped at sign-in
+after the final update. The earlier build showed the passenger Ride panel on
+5554 and the driver dashboard on 5556. Final signed-in badge rendering, live
+cross-device sync, and live bookings remain unverified.

@@ -21,12 +21,10 @@ class DriverProfileScreen extends StatefulWidget {
     super.key,
     this.embedded = false,
     this.onOpenJobs,
-    this.earningsKey,
   });
 
   final bool embedded;
   final VoidCallback? onOpenJobs;
-  final GlobalKey? earningsKey;
 
   @override
   State<DriverProfileScreen> createState() => _DriverProfileScreenState();
@@ -372,7 +370,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
             ),
 
             const SizedBox(height: 20),
-            DriverEarningsSummary(key: widget.earningsKey),
+            const DriverEarningsSummary(),
             const SizedBox(height: 16),
 
             _ProfileActionCard(

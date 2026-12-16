@@ -20,7 +20,7 @@ class EfataTheme {
     );
     return base.copyWith(
       scaffoldBackgroundColor: light
-          ? EfataPalette.lightBackground
+          ? EfataPalette.white
           : EfataPalette.darkBackground,
       textTheme: base.textTheme.copyWith(
         titleLarge: base.textTheme.titleLarge?.copyWith(

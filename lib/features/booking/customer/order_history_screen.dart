@@ -1,3 +1,4 @@
+import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_palette.dart';
 
@@ -37,6 +38,7 @@ class _ApiOrderHistoryContent extends StatefulWidget {
 
 class _ApiOrderHistoryContentState extends State<_ApiOrderHistoryContent> {
   late Future<List<EfataOrder>> _orders;
+  DeliveryGroup? _filter;
 
   @override
   void initState() {
@@ -47,6 +49,7 @@ class _ApiOrderHistoryContentState extends State<_ApiOrderHistoryContent> {
   Future<void> _refresh() async {
     final next = EfataApiClient.instance.listAllOrders();
     setState(() {
+      _filter = null;
       _orders = next;
     });
     await next;
@@ -81,22 +84,31 @@ class _ApiOrderHistoryContentState extends State<_ApiOrderHistoryContent> {
           );
         }
 
-        final currentOrders = orders.where(_isCurrentApiOrder).toList();
-        final previousOrders = orders
+        final visible = orders.where(
+          (o) => _filter == null || DeliveryGroup.of(o) == _filter,
+        );
+        final currentOrders = visible.where(_isCurrentApiOrder).toList();
+        final previousOrders = visible
             .where((o) => !_isCurrentApiOrder(o))
             .toList();
         return RefreshIndicator(
           onRefresh: _refresh,
           child: ListView(
+            key: const PageStorageKey('orders-scroll'),
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
-              CustomerSummaryCard(orders: orders),
+              CustomerSummaryCard(
+                orders: orders,
+                filter: _filter,
+                onFilter: (group) => setState(() => _filter = group),
+              ),
               const SizedBox(height: 18),
               if (currentOrders.isNotEmpty) ...[
                 const _SectionTitle(title: 'CURRENT ORDERS'),
                 ...currentOrders.map(
                   (order) => Padding(
+                    key: ValueKey(order.id),
                     padding: const EdgeInsets.only(bottom: 12),
                     child: OrderPreviewCard.api(
                       order: order,
@@ -124,11 +136,9 @@ class _ApiOrderHistoryContentState extends State<_ApiOrderHistoryContent> {
                             icon: const Icon(Icons.replay),
                             label: const Text('Rebook delivery'),
                             onPressed: () async {
-                              await Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      SimpleOrderForm(previousOrder: order),
-                                ),
+                              await DashboardStage.show(
+                                context,
+                                SimpleOrderForm(previousOrder: order),
                               );
                               if (mounted) {
                                 setState(

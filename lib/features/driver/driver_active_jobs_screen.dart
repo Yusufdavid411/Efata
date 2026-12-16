@@ -1,3 +1,4 @@
+import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -59,6 +60,7 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
       await EfataApiClient.instance.transitionOrder(id, 'withdraw');
       if (!mounted) return;
       AppNotificationBannerService.success('You withdrew from the delivery.');
+      DashboardStage.dismiss(context);
     } catch (_) {
       if (mounted) {
         AppNotificationBannerService.error(
@@ -156,14 +158,18 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
     await VoiceNavigationControlService.stopActiveGuidance();
 
     try {
-      await EfataApiClient.instance.transitionOrder(id, 'complete');
+      await EfataApiClient.instance.transitionOrder(
+        id,
+        'complete',
+        paymentReceived: paymentReceived,
+      );
 
       if (!mounted) return;
       AppNotificationBannerService.success(
         'Delivery has been moved to recent jobs.',
         title: 'Trip completed',
       );
-      Navigator.pop(context);
+      DashboardStage.dismiss(context);
     } catch (_) {
       if (!mounted) return;
       AppNotificationBannerService.error(
@@ -291,14 +297,14 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
     final driver = EfataSession.instance.accountUid;
 
     if (driver == null) {
-      return Scaffold(
-        appBar: AppBar(title: const Text("Current Job")),
+      return MapWorkspace(
+        title: const Text("Current Job"),
         body: const Center(child: Text("Driver not logged in")),
       );
     }
 
-    return Scaffold(
-      appBar: AppBar(title: const Text("Current Job"), centerTitle: true),
+    return MapWorkspace(
+      title: const Text("Current Job"),
       body: _ApiDriverActiveJobBody(
         initialOrderId: widget.initialOrderId,
         builder: _buildActiveJob,
@@ -399,100 +405,107 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
       children: [
         Positioned.fill(
           child: hasRoute
-              ? AppLiveMap(
-                  isDriverMap: true,
-                  pickupPoint: pickupPoint!,
-                  dropoffPoint: dropoffPoint!,
-                  driverPoint: driverPoint,
-                  followDriver: status == 'intransit',
-                  activeTargetPoint: activeTargetPoint,
-                  activeTargetLabel: activeTargetLabel,
-                  voiceNavigationActive: voiceNavigationActive,
-                  onVoiceNavigation: () {
-                    () async {
-                      try {
-                        if (status == 'accepted') {
-                          final started = await startTransit(orderId);
-                          if (!started || !context.mounted) return;
-                          openVoiceNavigation(includePickupStop: true);
-                          return;
+              ? DashboardMotion(
+                  child: AppLiveMap(
+                    isDriverMap: true,
+                    pickupPoint: pickupPoint!,
+                    dropoffPoint: dropoffPoint!,
+                    driverPoint: driverPoint,
+                    followDriver: status == 'intransit',
+                    activeTargetPoint: activeTargetPoint,
+                    activeTargetLabel: activeTargetLabel,
+                    voiceNavigationActive: voiceNavigationActive,
+                    onVoiceNavigation: () {
+                      () async {
+                        try {
+                          if (status == 'accepted') {
+                            final started = await startTransit(orderId);
+                            if (!started || !context.mounted) return;
+                            openVoiceNavigation(includePickupStop: true);
+                            return;
+                          }
+                          openVoiceNavigation(includePickupStop: false);
+                        } catch (_) {
+                          if (!context.mounted) return;
+                          AppNotificationBannerService.error(
+                            'Voice navigation could not start. Please check your internet connection and map setup.',
+                            title: 'Navigation failed',
+                          );
                         }
-                        openVoiceNavigation(includePickupStop: false);
-                      } catch (_) {
-                        if (!context.mounted) return;
-                        AppNotificationBannerService.error(
-                          'Voice navigation could not start. Please check your internet connection and map setup.',
-                          title: 'Navigation failed',
-                        );
-                      }
-                    }();
-                  },
+                      }();
+                    },
+                  ),
                 )
               : const Padding(
                   padding: EdgeInsets.all(16),
                   child: _RouteMissingCard(),
                 ),
         ),
-        DraggableScrollableSheet(
-          initialChildSize: 0.38,
-          minChildSize: 0.2,
-          maxChildSize: 0.78,
-          builder: (context, scrollController) {
-            return _DriverJobSheet(
-              scrollController: scrollController,
-              statusLabel: statusLabel,
-              pickup: pickup,
-              dropoff: dropoff,
-              item: item,
-              vehicleType: vehicleType,
-              scheduleLabel: scheduleLabel,
-              createdAtLabel: 'Created: ${formatTime(createdAt)}',
-              priceLabel: price == null ? null : _formatPrice(price),
-              paymentLabel:
-                  '$paymentMethod (${formatPaymentStatus(paymentStatus)})',
-              chatLabel: chatLabel,
-              unreadMessages: unreadMessages,
-              onPhoto: () => showParcelPhoto(context, orderId),
-              onChat: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        ChatScreen(orderId: orderId, participantRole: 'driver'),
-                  ),
-                );
-              },
-              primaryAction: status == 'accepted'
-                  ? _DriverJobAction(
-                      label: 'Start Transit',
-                      icon: Icons.play_arrow_rounded,
-                      onPressed: () async {
-                        final started = await startTransit(orderId);
-                        if (!started || !context.mounted) return;
-                        try {
-                          openVoiceNavigation(includePickupStop: true);
-                        } catch (_) {
-                          AppNotificationBannerService.error(
-                            'Voice navigation could not start. Please check your internet connection and map setup.',
-                            title: 'Navigation failed',
-                          );
-                        }
-                      },
-                    )
-                  : _DriverJobAction(
-                      label: 'Mark Completed',
-                      icon: Icons.check_circle_outline,
-                      onPressed: () => completeJob(orderId, data),
+        DashboardMotion(
+          edge: AxisDirection.down,
+          child: DraggableScrollableSheet(
+            initialChildSize: 0.38,
+            minChildSize: 0.2,
+            maxChildSize: 0.78,
+            builder: (context, scrollController) {
+              return _DriverJobSheet(
+                scrollController: scrollController,
+                statusLabel: statusLabel,
+                pickup: pickup,
+                dropoff: dropoff,
+                item: item,
+                vehicleType: vehicleType,
+                scheduleLabel: scheduleLabel,
+                createdAtLabel: 'Created: ${formatTime(createdAt)}',
+                priceLabel: price == null ? null : _formatPrice(price),
+                paymentLabel:
+                    '$paymentMethod (${formatPaymentStatus(paymentStatus)})',
+                chatLabel: chatLabel,
+                unreadMessages: unreadMessages,
+                onPhoto: () => showParcelPhoto(context, orderId),
+                onChat: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ChatScreen(
+                        orderId: orderId,
+                        participantRole: 'driver',
+                      ),
                     ),
-              secondaryAction: status == 'accepted' && !_withdrawing
-                  ? _DriverJobAction(
-                      label: 'Withdraw from job',
-                      icon: Icons.cancel_outlined,
-                      onPressed: () => _withdrawJob(orderId),
-                    )
-                  : null,
-            );
-          },
+                  );
+                },
+                primaryAction: status == 'accepted'
+                    ? _DriverJobAction(
+                        label: 'Start Transit',
+                        icon: Icons.play_arrow_rounded,
+                        onPressed: () async {
+                          final started = await startTransit(orderId);
+                          if (!started || !context.mounted) return;
+                          try {
+                            openVoiceNavigation(includePickupStop: true);
+                          } catch (_) {
+                            AppNotificationBannerService.error(
+                              'Voice navigation could not start. Please check your internet connection and map setup.',
+                              title: 'Navigation failed',
+                            );
+                          }
+                        },
+                      )
+                    : _DriverJobAction(
+                        label: 'Mark Completed',
+                        icon: Icons.check_circle_outline,
+                        onPressed: () => completeJob(orderId, data),
+                      ),
+                secondaryAction: status == 'accepted' && !_withdrawing
+                    ? _DriverJobAction(
+                        label: 'Withdraw from job',
+                        icon: Icons.cancel_outlined,
+                        onPressed: () => _withdrawJob(orderId),
+                      )
+                    : null,
+              );
+            },
+          ),
         ),
       ],
     );

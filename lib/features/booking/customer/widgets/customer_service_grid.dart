@@ -1,8 +1,5 @@
-import 'dart:ui' as ui;
-
 import 'package:flutter/material.dart';
 
-import '../../../../core/services/app_notification_banner_service.dart';
 import '../../../../shared/theme/efata_corners.dart';
 import '../../../../shared/theme/efata_palette.dart';
 import '../../../../shared/theme/efata_spacing.dart';
@@ -12,28 +9,30 @@ class CustomerServiceGrid extends StatelessWidget {
   const CustomerServiceGrid({
     super.key,
     required this.sendGoods,
-    required this.schedulePickup,
+    this.mapMode = false,
     required this.openTravel,
     required this.openCargo,
-    this.openRide,
-    this.scheduleRide,
-    this.openExecutive,
+    required this.openRide,
+    required this.openDispatch,
+    required this.openExecutive,
+    required this.openExecutiveBus,
   });
 
   final VoidCallback sendGoods;
-  final VoidCallback schedulePickup;
+  final bool mapMode;
   final VoidCallback openTravel;
   final VoidCallback openCargo;
-  final VoidCallback? openRide;
-  final VoidCallback? scheduleRide;
-  final VoidCallback? openExecutive;
+  final VoidCallback openRide;
+  final VoidCallback openDispatch;
+  final VoidCallback openExecutive;
+  final VoidCallback openExecutiveBus;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final labelStyle = theme.textTheme.labelLarge!.copyWith(
-      color: theme.colorScheme.onSurface,
-      fontWeight: FontWeight.w600,
+      color: mapMode ? Colors.white : EfataPalette.ink,
+      fontWeight: FontWeight.w800,
       height: 1.2,
     );
     return Column(
@@ -42,25 +41,51 @@ class CustomerServiceGrid extends StatelessWidget {
         _ServiceGroup(
           title: 'RIDES',
           services: [
-            ('Dispatch Ride', Icons.local_taxi_outlined, openRide),
-            ('Efata Executive', Icons.directions_car_filled_outlined, openExecutive),
+            ('Ride', '', Icons.local_taxi_outlined, openRide),
+            (
+              'Efata Executive',
+              '',
+              Icons.directions_car_filled_outlined,
+              openExecutive,
+            ),
           ],
+          mapMode: mapMode,
           labelStyle: labelStyle,
         ),
         const SizedBox(height: EfataSpacing.large),
         _ServiceGroup(
           title: 'SEND',
-          services: [('Send Goods', Icons.local_shipping_outlined, sendGoods)],
+          services: [
+            ('Dispatch Ride', '', Icons.two_wheeler_rounded, openDispatch),
+            (
+              'Send Goods',
+              'Loads & moves',
+              Icons.local_shipping_outlined,
+              sendGoods,
+            ),
+            (
+              'Executive Bus Hire',
+              'Group trips',
+              Icons.airport_shuttle_outlined,
+              openExecutiveBus,
+            ),
+          ],
+          mapMode: mapMode,
           labelStyle: labelStyle,
         ),
         const SizedBox(height: EfataSpacing.large),
         _ServiceGroup(
           title: 'TRAVEL',
           services: [
-            ('Interstate Travel', Icons.directions_bus_outlined, openTravel),
-            ('Interstate Cargo', Icons.inventory_2_outlined, openCargo),
-            ('Executive Bus Hire', Icons.airport_shuttle_outlined, null),
+            (
+              'Interstate Travel',
+              '',
+              Icons.directions_bus_outlined,
+              openTravel,
+            ),
+            ('Interstate Cargo', '', Icons.inventory_2_outlined, openCargo),
           ],
+          mapMode: mapMode,
           labelStyle: labelStyle,
         ),
       ],
@@ -71,12 +96,14 @@ class CustomerServiceGrid extends StatelessWidget {
 class _ServiceGroup extends StatelessWidget {
   const _ServiceGroup({
     required this.title,
+    required this.mapMode,
     required this.services,
     required this.labelStyle,
   });
 
   final String title;
-  final List<(String, IconData, VoidCallback?)> services;
+  final bool mapMode;
+  final List<(String, String, IconData, VoidCallback)> services;
   final TextStyle labelStyle;
 
   @override
@@ -88,40 +115,44 @@ class _ServiceGroup extends StatelessWidget {
         Text(
           title,
           style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w700,
-            letterSpacing: .4,
+            color: mapMode ? Colors.white : EfataPalette.ink,
+            fontWeight: FontWeight.w900,
+            fontSize: 16,
+            letterSpacing: .65,
           ),
         ),
         const SizedBox(height: EfataSpacing.medium),
         LayoutBuilder(
           builder: (context, constraints) {
             final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-            final columns = constraints.maxWidth < 300 || scale > 1.8 ? 2 : 3;
-            const gap = EfataSpacing.medium;
-            final width = (constraints.maxWidth - (columns - 1) * gap) / columns;
-            var height = 112.0;
-            for (final (label, _, _) in services) {
-              final painter = TextPainter(
-                text: TextSpan(text: label, style: labelStyle),
-                textScaler: MediaQuery.textScalerOf(context),
-                textDirection: Directionality.of(context),
-              )..layout(maxWidth: width - EfataSpacing.regular);
-              height = height > painter.height + 68 ? height : painter.height + 68;
-              painter.dispose();
-            }
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
+            final columns = constraints.maxWidth / scale < 175
+                ? 1
+                : constraints.maxWidth / scale < 270
+                ? 2
+                : services.length;
+            const gap = 10.0;
+            final width =
+                (constraints.maxWidth - (columns - 1) * gap) / columns;
+            return Column(
               children: [
-                for (final (label, icon, onTap) in services)
-                  _ServiceTile(
-                    width: width,
-                    height: height,
-                    label: label,
-                    icon: icon,
-                    labelStyle: labelStyle,
-                    onTap: onTap ?? () => AppNotificationBannerService.comingSoon(label, icon: icon),
+                for (var start = 0; start < services.length; start += columns)
+                  Padding(
+                    padding: EdgeInsets.only(top: start == 0 ? 0 : gap),
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (var i = 0; i < columns; i++) ...[
+                            if (i > 0) const SizedBox(width: gap),
+                            Expanded(
+                              child: start + i >= services.length
+                                  ? const SizedBox.shrink()
+                                  : _tile(context, services[start + i], width),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
               ],
             );
@@ -130,62 +161,58 @@ class _ServiceGroup extends StatelessWidget {
       ],
     );
   }
-}
 
-class _ServiceTile extends StatelessWidget {
-  const _ServiceTile({
-    required this.width,
-    required this.height,
-    required this.label,
-    required this.icon,
-    required this.labelStyle,
-    required this.onTap,
-  });
-
-  final double width;
-  final double height;
-  final String label;
-  final IconData icon;
-  final TextStyle labelStyle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: width,
-    height: height,
-    child: ClipRRect(
-      borderRadius: EfataCorners.card,
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Material(
-          color: EfataPalette.white.withValues(alpha: .9),
-          shape: RoundedRectangleBorder(
-            borderRadius: EfataCorners.card,
-            side: BorderSide(color: EfataPalette.white.withValues(alpha: .95)),
+  Widget _tile(
+    BuildContext context,
+    (String, String, IconData, VoidCallback) item,
+    double width,
+  ) {
+    final (label, hint, icon, onTap) = item;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        minHeight: services.length == 2 ? 94 : width.clamp(96.0, 116.0),
+      ),
+      child: Material(
+        color: mapMode ? const Color(0xDA163D40) : const Color(0xFFF1F5F4),
+        shape: RoundedRectangleBorder(
+          borderRadius: EfataCorners.card,
+          side: BorderSide(
+            color: mapMode ? Colors.white30 : const Color(0xFFE5ECEA),
           ),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: EfataCorners.card,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: EfataSpacing.small, vertical: EfataSpacing.medium),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(color: EfataPalette.brandSoft, borderRadius: EfataCorners.control),
-                    alignment: Alignment.center,
-                    child: Icon(icon, color: EfataPalette.brandAccent, size: 24),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 11),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  color: mapMode
+                      ? const Color(0xFF9BFFD7)
+                      : EfataPalette.brandAccent,
+                  size: 32,
+                ),
+                const SizedBox(height: 8),
+                Text(label, textAlign: TextAlign.center, style: labelStyle),
+                if (hint.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    hint,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: mapMode ? Colors.white : EfataPalette.inkMuted,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                  const SizedBox(height: EfataSpacing.small),
-                  Text(label, textAlign: TextAlign.center, style: labelStyle),
                 ],
-              ),
+              ],
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

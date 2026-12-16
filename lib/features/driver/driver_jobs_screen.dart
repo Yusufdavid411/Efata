@@ -30,12 +30,16 @@ class DriverJobsContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const SafeArea(
+      top: false,
+      bottom: false,
       child: SingleChildScrollView(
+        key: PageStorageKey("driver-jobs-scroll"),
         padding: EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DriverCurrentJobCard(showEmptyState: true),
+            SizedBox(height: 16),
             DriverHistorySection(),
           ],
         ),

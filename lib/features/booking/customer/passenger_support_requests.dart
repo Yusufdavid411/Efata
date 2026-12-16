@@ -15,7 +15,7 @@ const _topics = {
   'other': 'Something else',
 };
 
-String _requestId() {
+String newSupportRequestId() {
   final random = Random.secure();
   final bytes = List<int>.generate(16, (_) => random.nextInt(256));
   bytes[6] = (bytes[6] & 15) | 64;
@@ -52,7 +52,7 @@ Future<void> openSupportRequestForm(
   if (!context.mounted || id == null) return;
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => _SupportThread(api: api, id: id),
+      builder: (_) => SupportThread(api: api, id: id),
     ),
   );
 }
@@ -72,7 +72,7 @@ class _SupportRequestFormState extends State<_SupportRequestForm> {
   final _description = TextEditingController();
   final _form = GlobalKey<FormState>();
   final _photos = <Uint8List>[];
-  final _id = _requestId();
+  final _id = newSupportRequestId();
   late String _topic = widget.delivery ? 'delivery' : 'other';
   late Future<List<EfataOrder>> _orders = _loadOrders();
   String? _orderId;
@@ -345,7 +345,7 @@ class _PassengerSupportRequestsState extends State<PassengerSupportRequests> {
                   onTap: () async {
                     await Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => _SupportThread(
+                        builder: (_) => SupportThread(
                           api: widget.api,
                           id: request['id'] as String,
                         ),
@@ -372,17 +372,17 @@ class _PassengerSupportRequestsState extends State<PassengerSupportRequests> {
   );
 }
 
-class _SupportThread extends StatefulWidget {
-  const _SupportThread({required this.api, required this.id});
+class SupportThread extends StatefulWidget {
+  const SupportThread({super.key, required this.api, required this.id});
 
   final EfataApiClient api;
   final String id;
 
   @override
-  State<_SupportThread> createState() => _SupportThreadState();
+  State<SupportThread> createState() => _SupportThreadState();
 }
 
-class _SupportThreadState extends State<_SupportThread> {
+class _SupportThreadState extends State<SupportThread> {
   final _reply = TextEditingController();
   late Future<Map<String, dynamic>> _thread = widget.api.readSupport(
     id: widget.id,
@@ -401,7 +401,7 @@ class _SupportThreadState extends State<_SupportThread> {
     final body = _reply.text.trim();
     if (body.isEmpty || _sending) return;
     if (_pendingBody != body) {
-      _pendingId = _requestId();
+      _pendingId = newSupportRequestId();
       _pendingBody = body;
     }
     setState(() => _sending = true);

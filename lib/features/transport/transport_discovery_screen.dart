@@ -1,3 +1,4 @@
+import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -38,8 +39,7 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
     });
   }
 
-  List<Map<String, dynamic>> _visibleParks = const [];
-  String _visibleRegion = 'selected state';
+  final _sheet = DraggableScrollableController();
   GoogleMapController? _map;
 
   bool get _passenger => widget.service == TransportService.passenger;
@@ -198,7 +198,23 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
     );
     final trip = await result;
     if (mounted && trip?['directions'] == true) {
-      await _expand(_visibleRegion, _visibleParks, selected: park);
+      if (_location == null) await _useLocation();
+      if (!mounted) return;
+      final route = await _selectPark(park);
+      if (!mounted) return;
+      if (_sheet.isAttached)
+        _sheet.animateTo(
+          .24,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      final bounds = transportDirectionsBounds(
+        route?.points ?? [if (_location != null) _location!, _parkPoint(park)],
+      );
+      if (bounds != null)
+        _map?.animateCamera(CameraUpdate.newLatLngBounds(bounds, 32));
+      else
+        _map?.animateCamera(CameraUpdate.newLatLngZoom(_parkPoint(park), 14));
       return;
     }
     if (mounted && trip?['cargoQuote'] == true) {
@@ -238,21 +254,6 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
     }
   }
 
-  Future<void> _expand(
-    String region,
-    List<Map<String, dynamic>> parks, {
-    Map<String, dynamic>? selected,
-  }) => Navigator.of(context).push<void>(
-    MaterialPageRoute(
-      builder: (_) => TransportDirectionsScreen(
-        parks: parks,
-        stateName: region,
-        selectedPark: selected,
-        location: _location,
-      ),
-    ),
-  );
-
   String _nigeriaTime(Object? value) {
     final time = DateTime.tryParse(
       value.toString(),
@@ -267,7 +268,7 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
 
   @override
   void dispose() {
-    _map?.dispose();
+    _sheet.dispose();
     super.dispose();
   }
 
@@ -282,115 +283,110 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
         (edge == null
             ? const LatLng(9.0765, 7.3986)
             : LatLng((edge[1] + edge[3]) / 2, (edge[0] + edge[2]) / 2));
-    return SizedBox(
-      height: 300,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: GoogleMap(
-          key: ValueKey((state?['code'], current)),
-          initialCameraPosition: CameraPosition(target: target, zoom: 8),
-          onMapCreated: (map) {
-            _map = map;
-            if (pins.length == 1) {
-              map.animateCamera(CameraUpdate.newLatLngZoom(target, 14));
-            } else if (preferredBounds != null) {
-              map.animateCamera(
-                CameraUpdate.newLatLngBounds(preferredBounds, 32),
-              );
-            }
-          },
-          myLocationEnabled: false,
-          myLocationButtonEnabled: false,
-          mapToolbarEnabled: false,
-          zoomControlsEnabled: false,
-          style:
-              '[{"featureType":"poi","stylers":[{"visibility":"off"}]},{"featureType":"transit","stylers":[{"visibility":"off"}]}]',
-          polygons: {
-            if (state != null)
-              Polygon(
-                polygonId: const PolygonId('state-focus'),
-                points: const [
-                  LatLng(0, -5),
-                  LatLng(0, 25),
-                  LatLng(20, 25),
-                  LatLng(20, -5),
-                ],
-                holes: (state['outlines'] as List)
-                    .map(
-                      (ring) => (ring as List)
-                          .map((point) => _geoPoint(point as List))
-                          .toList(),
-                    )
-                    .toList(),
-                strokeWidth: 0,
-                fillColor: color.withValues(alpha: .27),
-              ),
-          },
-          markers: {
-            if (current != null)
-              Marker(
-                markerId: const MarkerId('passenger-location'),
-                position: current,
-                infoWindow: const InfoWindow(title: 'Your location'),
-                zIndexInt: 3,
-                icon: BitmapDescriptor.defaultMarkerWithHue(
-                  transportLocationHue,
-                ),
-              ),
-            for (final (index, park) in parks.indexed)
-              Marker(
-                markerId: MarkerId(park['id'].toString()),
-                position: _parkPoint(park),
-                infoWindow: InfoWindow(title: park['name'].toString()),
-                icon: BitmapDescriptor.defaultMarkerWithHue(
-                  transportParkHue(index),
-                ),
-                onTap: () => _selectPark(park),
-              ),
-          },
-          polylines: {
-            if (_route case final route?)
-              Polyline(
-                polylineId: const PolylineId('selected-park'),
-                points: route.points,
-                color: color,
-                width: 5,
-              ),
-          },
+    return DashboardMapLayer(
+      key: ValueKey((state?['code'], current, _destination)),
+      map: GoogleMap(
+        padding: EdgeInsets.only(
+          top: 76,
+          bottom: MediaQuery.sizeOf(context).height * .39,
         ),
+        initialCameraPosition: CameraPosition(target: target, zoom: 8),
+        onMapCreated: (map) {
+          _map = map;
+          if (pins.length <= 1) {
+            map.animateCamera(CameraUpdate.newLatLngZoom(target, 14));
+          } else if (preferredBounds != null) {
+            map.animateCamera(
+              CameraUpdate.newLatLngBounds(preferredBounds, 32),
+            );
+          }
+        },
+        myLocationEnabled: false,
+        myLocationButtonEnabled: false,
+        mapToolbarEnabled: false,
+        zoomControlsEnabled: false,
+        style:
+            '[{"featureType":"poi","stylers":[{"visibility":"off"}]},{"featureType":"transit","stylers":[{"visibility":"off"}]}]',
+        polygons: {
+          if (state != null)
+            Polygon(
+              polygonId: const PolygonId('state-focus'),
+              points: const [
+                LatLng(0, -5),
+                LatLng(0, 25),
+                LatLng(20, 25),
+                LatLng(20, -5),
+              ],
+              holes: (state['outlines'] as List)
+                  .map(
+                    (ring) => (ring as List)
+                        .map((point) => _geoPoint(point as List))
+                        .toList(),
+                  )
+                  .toList(),
+              strokeWidth: 0,
+              fillColor: color.withValues(alpha: .27),
+            ),
+        },
+        markers: {
+          if (current != null)
+            Marker(
+              markerId: const MarkerId('passenger-location'),
+              position: current,
+              infoWindow: const InfoWindow(title: 'Your location'),
+              zIndexInt: 3,
+              icon: BitmapDescriptor.defaultMarkerWithHue(transportLocationHue),
+            ),
+          for (final (index, park) in parks.indexed)
+            Marker(
+              markerId: MarkerId(park['id'].toString()),
+              position: _parkPoint(park),
+              infoWindow: InfoWindow(title: park['name'].toString()),
+              icon: BitmapDescriptor.defaultMarkerWithHue(
+                transportParkHue(index),
+              ),
+              onTap: () => _selectPark(park),
+            ),
+        },
+        polylines: {
+          if (_route case final route?)
+            Polyline(
+              polylineId: const PolylineId('selected-park'),
+              points: route.points,
+              color: color,
+              width: 5,
+            ),
+        },
       ),
     );
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(_passenger ? 'Interstate Travel' : 'Interstate Cargo'),
-      actions: [
-        if (!_passenger)
-          FutureBuilder<Map<String, dynamic>>(
-            future: _catalog,
-            builder: (_, snapshot) =>
-                snapshot.data?['cargoQuotesEnabled'] == true
-                ? IconButton(
-                    tooltip: 'My cargo quotes',
-                    icon: const Icon(Icons.list_alt),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const CargoQuoteHistoryScreen(),
-                      ),
+  Widget build(BuildContext context) => MapWorkspace(
+    title: Text(_passenger ? 'Interstate Travel' : 'Interstate Cargo'),
+    actions: [
+      if (!_passenger)
+        FutureBuilder<Map<String, dynamic>>(
+          future: _catalog,
+          builder: (_, snapshot) => snapshot.data?['cargoQuotesEnabled'] == true
+              ? IconButton(
+                  tooltip: 'My cargo quotes',
+                  icon: const Icon(Icons.list_alt),
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const CargoQuoteHistoryScreen(),
                     ),
-                  )
-                : const SizedBox.shrink(),
-          ),
-      ],
-    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+    ],
     body: FutureBuilder<Map<String, dynamic>>(
       future: _catalog,
       builder: (context, snapshot) {
         if (snapshot.hasError)
           return Center(
-            child: TextButton(
+            child: FilledButton(
               onPressed: _refresh,
               child: const Text('Could not load transport parks. Try again.'),
             ),
@@ -410,8 +406,6 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
             )
             .toList();
         final region = snapshot.data!['state'] as Map?;
-        _visibleParks = parks;
-        _visibleRegion = region?['name']?.toString() ?? 'selected state';
         final selected = parks
             .where((park) => park['id'].toString() == _routeParkId)
             .firstOrNull;
@@ -423,109 +417,140 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
               ),
             )
             .toList();
-        return SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              OutlinedButton.icon(
-                onPressed: _locating ? null : _useLocation,
-                icon: const Icon(Icons.my_location),
-                label: Text(
-                  _locating ? 'Finding your state…' : 'Use my location',
-                ),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                key: ValueKey(region?['code']),
-                initialValue: region?['code'] as String?,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Departure state'),
-                items: options(),
-                onChanged: (state) {
-                  _state = state;
-                  _refresh();
-                },
-              ),
-              if (_passenger) ...[
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _destination ?? '',
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Destination state',
+        return Stack(
+          children: [
+            Positioned.fill(child: _buildMap(region, parks)),
+            DashboardMotion(
+              edge: AxisDirection.down,
+              child: DraggableScrollableSheet(
+                controller: _sheet,
+                initialChildSize: .44,
+                minChildSize: .13,
+                maxChildSize: .94,
+                builder: (context, controller) => Material(
+                  elevation: 6,
+                  clipBehavior: Clip.antiAlias,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(24),
                   ),
-                  items: [
-                    const DropdownMenuItem(
-                      value: '',
-                      child: Text('Any destination'),
-                    ),
-                    ...options(),
-                  ],
-                  onChanged: (state) {
-                    _destination = state == '' ? null : state;
-                    _refresh();
-                  },
-                ),
-              ],
-              const SizedBox(height: 16),
-              OutlinedButton.icon(
-                onPressed: () =>
-                    _expand(_visibleRegion, parks, selected: selected),
-                icon: const Icon(Icons.open_in_full),
-                label: const Text('Open full-screen map'),
-              ),
-              const SizedBox(height: 8),
-              _buildMap(region, parks),
-              if (_location != null)
-                const Text('Red pin: your location. Tap a park to select it.'),
-              if (selected != null) ...[
-                ListTile(
-                  title: Text(selected['name'].toString()),
-                  subtitle: FutureBuilder<GoogleRouteResult?>(
-                    key: ValueKey(_routeRequest),
-                    future: _routeRequest,
-                    builder: (_, snapshot) => Text(
-                      _location == null
-                          ? 'Turn on location for directions'
-                          : snapshot.connectionState == ConnectionState.waiting
-                          ? 'Finding a road route…'
-                          : snapshot.data == null
-                          ? 'Road directions aren’t available right now.'
-                          : transportDriveEstimate(snapshot.data!),
-                    ),
-                  ),
-                  trailing: TextButton(
-                    onPressed: () => _openPark(selected, holdsEnabled),
-                    child: const Text('Details'),
-                  ),
-                ),
-              ],
-              if (region == null)
-                const Text('Choose a departure state to find registered parks.')
-              else ...[
-                if (parks.isEmpty)
-                  Text(
-                    'No registered ${_passenger ? 'passenger' : 'cargo'} parks in ${region['name']} yet.',
-                  ),
-                const SizedBox(height: 12),
-                for (final park in parks)
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.location_on_outlined),
-                      title: Text(park['name'].toString()),
-                      subtitle: Text(
-                        '${park['address']}' +
-                            (park['distanceKm'] is num
-                                ? ' · ${(park['distanceKm'] as num).toStringAsFixed(1)} km away'
-                                : ''),
+                  child: ListView(
+                    controller: controller,
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
                       ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _openPark(park, holdsEnabled),
-                    ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _locating ? null : _useLocation,
+                        icon: const Icon(Icons.my_location),
+                        label: Text(
+                          _locating ? 'Finding your state…' : 'Use my location',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        key: ValueKey(region?['code']),
+                        initialValue: region?['code'] as String?,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Departure state',
+                        ),
+                        items: options(),
+                        onChanged: (state) {
+                          _state = state;
+                          _refresh();
+                        },
+                      ),
+                      if (_passenger) ...[
+                        const SizedBox(height: 12),
+                        DropdownButtonFormField<String>(
+                          initialValue: _destination ?? '',
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Destination state',
+                          ),
+                          items: [
+                            const DropdownMenuItem(
+                              value: '',
+                              child: Text('Any destination'),
+                            ),
+                            ...options(),
+                          ],
+                          onChanged: (state) {
+                            _destination = state == '' ? null : state;
+                            _refresh();
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+
+                      if (_location != null)
+                        const Text(
+                          'Red pin: your location. Tap a park to select it.',
+                        ),
+                      if (selected != null) ...[
+                        ListTile(
+                          title: Text(selected['name'].toString()),
+                          subtitle: FutureBuilder<GoogleRouteResult?>(
+                            key: ValueKey(_routeRequest),
+                            future: _routeRequest,
+                            builder: (_, snapshot) => Text(
+                              _location == null
+                                  ? 'Turn on location for directions'
+                                  : snapshot.connectionState ==
+                                        ConnectionState.waiting
+                                  ? 'Finding a road route…'
+                                  : snapshot.data == null
+                                  ? 'Road directions aren’t available right now.'
+                                  : transportDriveEstimate(snapshot.data!),
+                            ),
+                          ),
+                          trailing: TextButton(
+                            onPressed: () => _openPark(selected, holdsEnabled),
+                            child: const Text('Details'),
+                          ),
+                        ),
+                      ],
+                      if (region == null)
+                        const Text(
+                          'Choose a departure state to find registered parks.',
+                        )
+                      else ...[
+                        if (parks.isEmpty)
+                          Text(
+                            'No registered ${_passenger ? 'passenger' : 'cargo'} parks in ${region['name']} yet.',
+                          ),
+                        const SizedBox(height: 12),
+                        for (final park in parks)
+                          Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.location_on_outlined),
+                              title: Text(park['name'].toString()),
+                              subtitle: Text(
+                                '${park['address']}' +
+                                    (park['distanceKm'] is num
+                                        ? ' · ${(park['distanceKm'] as num).toStringAsFixed(1)} km away'
+                                        : ''),
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _openPark(park, holdsEnabled),
+                            ),
+                          ),
+                      ],
+                    ],
                   ),
-              ],
-            ],
-          ),
+                ),
+              ),
+            ),
+          ],
         );
       },
     ),

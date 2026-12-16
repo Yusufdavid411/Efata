@@ -10,9 +10,11 @@ import '../../../core/services/location_service.dart';
 import '../../../core/services/place_suggestion_service.dart';
 import '../../../shared/theme/efata_corners.dart';
 import '../../../shared/theme/efata_palette.dart';
-import '../../../shared/theme/efata_spacing.dart';
+
+import '../../../shared/navigation/dashboard_stage.dart';
 import '../../tracking/track_delivery_screen.dart';
 import 'simple_order_form.dart';
+import 'widgets/booking_panel.dart';
 
 class RideBookingScreen extends StatefulWidget {
   const RideBookingScreen({
@@ -48,6 +50,8 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   bool _editingPickup = false;
   bool _locationGranted = false;
   bool _locating = false;
+  int _routeVersion = 0;
+  BookingPanelStop _panel = BookingPanelStop.compact;
 
   @override
   void initState() {
@@ -69,17 +73,26 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   }
 
   Future<void> _initializePickup() async {
+    final original = _pickup;
     setState(() => _locating = true);
-    final access = await LocationService.requestLocationAccess();
+    final access = await LocationService.requestLocationAccess().catchError(
+      (_) => LocationAccessStatus.unavailable,
+    );
     if (!mounted) return;
     if (access != LocationAccessStatus.granted) {
       setState(() => _locating = false);
       return;
     }
     setState(() => _locationGranted = true);
-    final position = await LocationService.getCurrentPosition();
+    final position = await LocationService.getCurrentPosition().catchError(
+      (_) => null,
+    );
     if (!mounted) return;
-    if (position == null) {
+    if (position == null ||
+        _pickup != original ||
+        (original == null &&
+            _editingPickup &&
+            _locationSearch.text.isNotEmpty)) {
       setState(() => _locating = false);
       return;
     }
@@ -90,6 +103,7 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
     );
     setState(() {
       _pickup = place;
+      _editingPickup = false;
       _locating = false;
       _route = null;
       _quote = null;
@@ -113,7 +127,9 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
     }
     _searchDebounce = Timer(const Duration(milliseconds: 160), () {
       if (!mounted) return;
-      setState(() => _suggestions = PlaceSuggestionService.suggestionsFor(query));
+      setState(
+        () => _suggestions = PlaceSuggestionService.suggestionsFor(query),
+      );
     });
   }
 
@@ -123,6 +139,7 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
       latitude: suggestion.latitude,
       longitude: suggestion.longitude,
     );
+    _searchDebounce?.cancel();
     FocusScope.of(context).unfocus();
     setState(() {
       if (_editingPickup) {
@@ -137,13 +154,23 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
       _quote = null;
       _routeMessage = null;
     });
-    if (_pickup != null && _dropoff != null) await _loadRouteAndQuote();
+    if (_pickup != null && _dropoff != null) {
+      await _loadRouteAndQuote();
+    } else {
+      await _mapController?.animateCamera(
+        CameraUpdate.newLatLngZoom(LatLng(place.latitude, place.longitude), 15),
+      );
+    }
   }
 
   Future<void> _onMapTap(LatLng point) async {
+    FocusScope.of(context).unfocus();
+    _searchDebounce?.cancel();
     final selectingPickup = _editingPickup || _pickup == null;
     final place = _RidePlace(
-      label: selectingPickup ? 'Selected pickup location' : 'Selected destination',
+      label: selectingPickup
+          ? 'Selected pickup location'
+          : 'Selected destination',
       latitude: point.latitude,
       longitude: point.longitude,
     );
@@ -164,6 +191,7 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   }
 
   void _choosePlace({required bool pickup}) {
+    _searchDebounce?.cancel();
     setState(() {
       _editingPickup = pickup;
       _locationSearch.clear();
@@ -174,26 +202,33 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   Future<void> _loadRouteAndQuote() async {
     final pickup = _pickup;
     final dropoff = _dropoff;
-    if (pickup == null || dropoff == null || _loadingRoute) return;
+    if (pickup == null || dropoff == null) return;
+    final version = ++_routeVersion;
     setState(() {
+      if (_panel == BookingPanelStop.compact) _panel = BookingPanelStop.review;
       _loadingRoute = true;
       _routeMessage = null;
       _quote = null;
     });
     try {
+      if (pickup.latitude == dropoff.latitude &&
+          pickup.longitude == dropoff.longitude) {
+        setState(() => _routeMessage = 'Choose a different destination.');
+        return;
+      }
       final route = await GoogleRouteService.routeBetween(
         pickup: LatLng(pickup.latitude, pickup.longitude),
         dropoff: LatLng(dropoff.latitude, dropoff.longitude),
       );
       if (route == null) {
-        if (!mounted) return;
+        if (!mounted || version != _routeVersion) return;
         setState(
           () => _routeMessage =
               'Route preview is unavailable. Try again when the map service is available.',
         );
         return;
       }
-      if (!mounted) return;
+      if (!mounted || version != _routeVersion) return;
       setState(() => _route = route);
       unawaited(_fitRoute(route));
       final availabilityResults = await Future.wait(
@@ -217,19 +252,25 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
         dropoffLat: dropoff.latitude,
         dropoffLng: dropoff.longitude,
       );
-      if (!mounted) return;
-      final optionsWithAvailability = quote.options.map((option) {
-        final availability = availabilityByClass[option.rideClass];
-        return availability == null
-            ? option
-            : option.copyWith(
-                nearbyDrivers: availability.driverCount,
-                search: availability.search,
-                searchRadiusKm: availability.radiusKm,
-              );
-      }).toList(growable: false);
+      if (!mounted || version != _routeVersion) return;
+      final optionsWithAvailability = quote.options
+          .map((option) {
+            final availability = availabilityByClass[option.rideClass];
+            return availability == null
+                ? option
+                : option.copyWith(
+                    nearbyDrivers: availability.driverCount,
+                    search: availability.search,
+                    searchRadiusKm: availability.radiusKm,
+                  );
+          })
+          .toList(growable: false);
       final usableOptions = widget.onlyClass == null
-          ? optionsWithAvailability
+          ? ([...optionsWithAvailability]..sort(
+              (a, b) => (a.rideClass == 'standard' ? 0 : 1).compareTo(
+                b.rideClass == 'standard' ? 0 : 1,
+              ),
+            ))
           : optionsWithAvailability
                 .where((option) => option.rideClass == widget.onlyClass)
                 .toList();
@@ -242,13 +283,13 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
           options: List<EfataRideOption>.unmodifiable(usableOptions),
         );
         _selectedClass = usableOptions
-            .where((option) => !option.isBusy)
+            .where((option) => _scheduledFor != null || !option.isBusy)
             .firstOrNull
             ?.rideClass;
       });
       unawaited(_fitRoute(route));
     } on EfataApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || version != _routeVersion) return;
       setState(
         () => _routeMessage = switch (error.code) {
           'ride_pricing_unavailable' =>
@@ -262,13 +303,14 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
         },
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || version != _routeVersion) return;
       setState(
         () => _routeMessage =
             'Ride options could not load. Check your connection and try again.',
       );
     } finally {
-      if (mounted) setState(() => _loadingRoute = false);
+      if (mounted && version == _routeVersion)
+        setState(() => _loadingRoute = false);
     }
   }
 
@@ -316,7 +358,13 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
       ),
     );
     if (time == null || !mounted) return;
-    final picked = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    final picked = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
     if (!picked.isAfter(DateTime.now())) {
       _showMessage('Choose a future time. You can schedule for later today.');
       return;
@@ -357,7 +405,8 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
 
   Future<void> _reviewAndBook(EfataRideOption option) async {
     final quote = _quote;
-    if (quote == null || option.isBusy || _booking) return;
+    if (quote == null || (option.isBusy && _scheduledFor == null) || _booking)
+      return;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -439,10 +488,10 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
         scheduledFor: _scheduledFor,
       );
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => TrackDeliveryScreen(orderId: order.id, isRide: true),
-        ),
+      DashboardStage.show(
+        context,
+        TrackDeliveryScreen(orderId: order.id, isRide: true),
+        replace: true,
       );
     } on EfataApiException catch (error) {
       if (!mounted) return;
@@ -486,18 +535,18 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
       ),
     );
     if (switchNow != true || !mounted) return;
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        builder: (_) => SimpleOrderForm(
-          initialScheduledFor: _scheduledFor,
-          initialPickup: _pickup?.label,
-          initialPickupLat: _pickup?.latitude,
-          initialPickupLng: _pickup?.longitude,
-          initialDropoff: _dropoff?.label,
-          initialDropoffLat: _dropoff?.latitude,
-          initialDropoffLng: _dropoff?.longitude,
-        ),
+    DashboardStage.show(
+      context,
+      SimpleOrderForm(
+        initialScheduledFor: _scheduledFor,
+        initialPickup: _pickup?.label,
+        initialPickupLat: _pickup?.latitude,
+        initialPickupLng: _pickup?.longitude,
+        initialDropoff: _dropoff?.label,
+        initialDropoffLat: _dropoff?.latitude,
+        initialDropoffLng: _dropoff?.longitude,
       ),
+      replace: true,
     );
   }
 
@@ -513,193 +562,272 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
     final pickup = _pickup;
     final dropoff = _dropoff;
     final options = _quote?.options ?? const <EfataRideOption>[];
-    final selected = options.where((option) => option.rideClass == _selectedClass).firstOrNull;
+    final selected = options
+        .where((option) => option.rideClass == _selectedClass)
+        .firstOrNull;
     final mapTarget = pickup == null
         ? const LatLng(9.0765, 7.3986)
         : LatLng(pickup.latitude, pickup.longitude);
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        surfaceTintColor: Colors.transparent,
-        title: Text(widget.scheduleOnOpen ? 'Schedule a ride' : 'Choose a ride'),
-        actions: [
-          TextButton.icon(
-            onPressed: _switchToGoods,
-            icon: const Icon(Icons.inventory_2_outlined),
-            label: const Text('Send instead'),
-          ),
-        ],
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final showPanel = !keyboard && _suggestions.isEmpty;
+    final canRequest =
+        selected != null && (!selected.isBusy || _scheduledFor != null);
+    final hasPoints = pickup != null && dropoff != null;
+    return MapWorkspace(
+      title: Text(
+        widget.onlyClass == 'executive'
+            ? 'Efata Executive'
+            : widget.scheduleOnOpen
+            ? 'Schedule a ride'
+            : 'Choose a ride',
       ),
+      actions: [
+        IconButton(
+          onPressed: _switchToGoods,
+          icon: const Icon(Icons.inventory_2_outlined),
+          tooltip: 'Send instead',
+        ),
+      ],
       body: Stack(
         children: [
           Positioned.fill(
-            child: GoogleMap(
-              initialCameraPosition: CameraPosition(target: mapTarget, zoom: pickup == null ? 5.5 : 15),
-              onMapCreated: (controller) {
-                _mapController = controller;
-                if (route != null) unawaited(_fitRoute(route));
-                if (pickup != null) {
-                  unawaited(controller.animateCamera(CameraUpdate.newLatLngZoom(
-                    LatLng(pickup.latitude, pickup.longitude), 15,
-                  )));
-                }
-              },
-              onTap: _onMapTap,
-              myLocationEnabled: _locationGranted,
-              myLocationButtonEnabled: false,
-              zoomControlsEnabled: false,
-              mapToolbarEnabled: false,
-              markers: {
-                if (pickup != null)
-                  Marker(markerId: const MarkerId('pickup'), position: LatLng(pickup.latitude, pickup.longitude), infoWindow: const InfoWindow(title: 'Pickup')),
-                if (dropoff != null)
-                  Marker(markerId: const MarkerId('dropoff'), position: LatLng(dropoff.latitude, dropoff.longitude), infoWindow: const InfoWindow(title: 'Destination')),
-              },
-              polylines: {
-                if (route != null)
-                  Polyline(polylineId: const PolylineId('ride-route'), points: route.points, color: EfataPalette.brandAccent, width: 5),
-              },
+            child: LayoutBuilder(
+              builder: (context, box) => DashboardMapLayer(
+                map: GoogleMap(
+                  padding: showPanel
+                      ? EdgeInsets.only(
+                          top: (box.maxHeight * .32).clamp(0.0, 190.0),
+                          bottom: _panel.mapInset(box.maxHeight),
+                        )
+                      : EdgeInsets.zero,
+                  initialCameraPosition: CameraPosition(
+                    target: mapTarget,
+                    zoom: pickup == null ? 5.5 : 15,
+                  ),
+                  onMapCreated: (controller) {
+                    _mapController = controller;
+                    if (route != null) {
+                      unawaited(_fitRoute(route));
+                    } else if (pickup != null) {
+                      unawaited(
+                        controller.animateCamera(
+                          CameraUpdate.newLatLngZoom(
+                            LatLng(pickup.latitude, pickup.longitude),
+                            15,
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  onTap: _onMapTap,
+                  myLocationEnabled: _locationGranted,
+                  myLocationButtonEnabled: false,
+                  zoomControlsEnabled: false,
+                  mapToolbarEnabled: false,
+                  markers: {
+                    if (pickup != null)
+                      Marker(
+                        markerId: const MarkerId('pickup'),
+                        position: LatLng(pickup.latitude, pickup.longitude),
+                        infoWindow: const InfoWindow(title: 'Pickup'),
+                      ),
+                    if (dropoff != null)
+                      Marker(
+                        markerId: const MarkerId('dropoff'),
+                        position: LatLng(dropoff.latitude, dropoff.longitude),
+                        infoWindow: const InfoWindow(title: 'Destination'),
+                      ),
+                  },
+                  polylines: {
+                    if (route != null)
+                      Polyline(
+                        polylineId: const PolylineId('ride-route'),
+                        points: route.points,
+                        color: EfataPalette.brandAccent,
+                        width: 5,
+                      ),
+                  },
+                ),
+              ),
             ),
           ),
           Positioned(
-            top: MediaQuery.of(context).padding.top + kToolbarHeight + 4,
+            top: 4,
+            bottom: 0,
             left: 14,
             right: 14,
-            child: _RideLocationPanel(
-              pickup: pickup?.label ?? (_locating ? 'Finding your location…' : 'Choose pickup'),
-              destination: dropoff?.label,
-              isEditingPickup: _editingPickup,
-              controller: _locationSearch,
-              suggestions: _suggestions,
-              onPickupTap: () => _choosePlace(pickup: true),
-              onDestinationTap: () => _choosePlace(pickup: false),
-              onSearchChanged: _setSearchText,
-              onSuggestionTap: _selectSuggestion,
-              onUseCurrentLocation: _initializePickup,
-              locating: _locating,
-            ),
-          ),
-          Positioned(
-            right: 16,
-            top: MediaQuery.of(context).padding.top + kToolbarHeight + 176,
-            child: FloatingActionButton.small(
-              heroTag: 'ride-center-map',
-              onPressed: () {
-                final current = _pickup;
-                if (current != null && _mapController != null) {
-                  unawaited(_mapController!.animateCamera(CameraUpdate.newLatLngZoom(
-                    LatLng(current.latitude, current.longitude), 15,
-                  )));
-                } else {
-                  unawaited(_initializePickup());
-                }
-              },
-              child: const Icon(Icons.my_location),
-            ),
-          ),
-          DraggableScrollableSheet(
-            initialChildSize: route == null ? .19 : .40,
-            minChildSize: .17,
-            maxChildSize: .67,
-            builder: (context, scrollController) => Material(
-              color: Theme.of(context).colorScheme.surface.withValues(alpha: .96),
-              elevation: 10,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              clipBehavior: Clip.antiAlias,
-              child: ListView(
-                controller: scrollController,
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                children: [
-                  Center(child: Container(width: 38, height: 4, decoration: BoxDecoration(color: Theme.of(context).colorScheme.outlineVariant, borderRadius: BorderRadius.circular(4)))),
-                  const SizedBox(height: 12),
-                  if (route == null) ...[
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Text('Your pickup is on the map. Search for a destination or tap the map to choose one.', textAlign: TextAlign.center),
-                    ),
-                    if (_loadingRoute) const LinearProgressIndicator(),
-                    if (_routeMessage != null)
-                      _MessageCard(message: _routeMessage!, onRetry: _loadRouteAndQuote),
-                  ]
-                  else ...[
-                    Text('${route.distanceKm.toStringAsFixed(1)} km · ${route.durationMinutes} min estimated', style: Theme.of(context).textTheme.bodyMedium),
-                    const SizedBox(height: 12),
-                    Text('Choose a ride', style: Theme.of(context).textTheme.titleLarge),
-                    if (_loadingRoute) const LinearProgressIndicator(),
-                    if (_routeMessage != null)
-                      _MessageCard(message: _routeMessage!, onRetry: _loadRouteAndQuote),
-                    for (final option in options)
-                      _RideOptionCard(
-                        option: option,
-                        selected: _selectedClass == option.rideClass,
-                        canBook: _scheduledFor != null || !option.isBusy,
-                        onTap: () => setState(() => _selectedClass = option.rideClass),
-                      ),
-                    if (_quote != null && options.isEmpty)
-                      const _MessageCard(message: 'No configured ride class is available for this location.'),
-                  ],
-                ],
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: DashboardMotion(
+                edge: AxisDirection.up,
+                child: SingleChildScrollView(
+                  primary: false,
+                  child: _RideLocationPanel(
+                    pickup:
+                        pickup?.label ??
+                        (_locating
+                            ? 'Finding your location…'
+                            : 'Choose pickup'),
+                    destination: dropoff?.label,
+                    isEditingPickup: _editingPickup,
+                    controller: _locationSearch,
+                    suggestions: _suggestions,
+                    onPickupTap: () => _choosePlace(pickup: true),
+                    onDestinationTap: () => _choosePlace(pickup: false),
+                    onSearchChanged: _setSearchText,
+                    onSuggestionTap: _selectSuggestion,
+                    onUseCurrentLocation: _initializePickup,
+                    locating: _locating,
+                  ),
+                ),
               ),
             ),
           ),
+          if (showPanel)
+            Positioned(
+              right: 16,
+              top: 154,
+              child: DashboardMotion(
+                edge: AxisDirection.right,
+                child: FloatingActionButton.small(
+                  heroTag: 'ride-center-map',
+                  onPressed: () {
+                    final current = _pickup;
+                    if (current != null && _mapController != null) {
+                      unawaited(
+                        _mapController!.animateCamera(
+                          CameraUpdate.newLatLngZoom(
+                            LatLng(current.latitude, current.longitude),
+                            15,
+                          ),
+                        ),
+                      );
+                    } else {
+                      unawaited(_initializePickup());
+                    }
+                  },
+                  child: const Icon(Icons.my_location),
+                ),
+              ),
+            ),
+          if (showPanel)
+            Positioned.fill(
+              child: DashboardMotion(
+                edge: AxisDirection.down,
+                child: BookingPanel(
+                  stop: _panel,
+                  onSettled: (stop) => setState(() => _panel = stop),
+                  title:
+                      selected?.name ??
+                      (_loadingRoute
+                          ? 'Checking fares…'
+                          : hasPoints
+                          ? 'Ride options'
+                          : 'Plan your ride'),
+                  amount: selected == null ? null : _formatFare(selected.fare),
+                  action: selected == null
+                      ? null
+                      : FilledButton(
+                          onPressed: canRequest && !_booking
+                              ? () => _reviewAndBook(selected)
+                              : null,
+                          child: _booking
+                              ? const SizedBox.square(
+                                  dimension: 22,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(
+                                  _scheduledFor == null
+                                      ? 'Request ${selected.name}'
+                                      : 'Schedule ${selected.name}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                        ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!hasPoints)
+                        const Text(
+                          'Search above or tap the map to choose a point.',
+                        ),
+                      if (route != null)
+                        Text(
+                          '${route.distanceKm.toStringAsFixed(1)} km · ${route.durationMinutes} min estimated',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      if (_loadingRoute) const LinearProgressIndicator(),
+                      if (_routeMessage != null)
+                        _MessageCard(
+                          message: _routeMessage!,
+                          onRetry: _loadRouteAndQuote,
+                        ),
+                      const SizedBox(height: 12),
+                      for (final option in options)
+                        _RideOptionCard(
+                          option: option,
+                          selected: _selectedClass == option.rideClass,
+                          canBook: _scheduledFor != null || !option.isBusy,
+                          onTap: () =>
+                              setState(() => _selectedClass = option.rideClass),
+                        ),
+                      if (_quote != null && options.isEmpty)
+                        const _MessageCard(
+                          message:
+                              'No configured ride class is available for this location.',
+                        ),
+
+                      const Divider(height: 20),
+                      _bookingPreferences(),
+                    ],
+                  ),
+                ),
+              ),
+            ),
         ],
-      ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface,
-            border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: InkWell(
-                      onTap: _choosePayment,
-                      borderRadius: EfataCorners.control,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Row(children: [
-                          Icon(_paymentMethod == 'Cash' ? Icons.payments_outlined : Icons.account_balance_outlined, color: EfataPalette.brandAccent),
-                          const SizedBox(width: 8),
-                          Text(_paymentMethod),
-                          const Icon(Icons.keyboard_arrow_down),
-                        ]),
-                      ),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _chooseSchedule,
-                    icon: const Icon(Icons.calendar_month_outlined),
-                    label: Text(_scheduledFor == null ? 'Schedule · Today' : _formatScheduleLabel(_scheduledFor!)),
-                  ),
-                  if (_scheduledFor != null)
-                    IconButton(tooltip: 'Ride now', onPressed: () => setState(() => _scheduledFor = null), icon: const Icon(Icons.close)),
-                ],
-              ),
-              FilledButton(
-                onPressed: selected == null || (selected.isBusy && _scheduledFor == null) || _booking
-                    ? null
-                    : () => _reviewAndBook(selected),
-                child: _booking
-                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(selected == null ? 'Choose a ride' : _scheduledFor == null ? 'Request ${selected.name}' : 'Schedule ${selected.name}'),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
 
+  Widget _bookingPreferences() => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      TextButton.icon(
+        onPressed: _choosePayment,
+        icon: Icon(
+          _paymentMethod == 'Cash'
+              ? Icons.payments_outlined
+              : Icons.account_balance_outlined,
+        ),
+        label: Text(_paymentMethod),
+      ),
+      OutlinedButton.icon(
+        onPressed: _chooseSchedule,
+        icon: const Icon(Icons.calendar_month_outlined),
+        label: Text(
+          _scheduledFor == null
+              ? 'Schedule · Today'
+              : _formatScheduleLabel(_scheduledFor!),
+        ),
+      ),
+      if (_scheduledFor != null)
+        IconButton(
+          tooltip: 'Ride now',
+          onPressed: () => setState(() => _scheduledFor = null),
+          icon: const Icon(Icons.close),
+        ),
+    ],
+  );
+
   String _formatScheduleLabel(DateTime date) {
     final now = DateTime.now();
-    final day = date.year == now.year && date.month == now.month && date.day == now.day
+    final day =
+        date.year == now.year && date.month == now.month && date.day == now.day
         ? 'Today'
         : '${date.day}/${date.month}';
     return '$day · ${TimeOfDay.fromDateTime(date).format(context)}';
@@ -746,68 +874,113 @@ class _RideLocationPanel extends StatelessWidget {
       elevation: 6,
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            const Icon(Icons.my_location, color: EfataPalette.brandAccent),
-            const SizedBox(width: 10),
-            Expanded(
-              child: InkWell(
-                onTap: onPickupTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(isEditingPickup ? 'Tap the map or search for pickup' : pickup, maxLines: 1, overflow: TextOverflow.ellipsis),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.my_location, color: EfataPalette.brandAccent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: isEditingPickup
+                      ? TextField(
+                          controller: controller,
+                          autofocus: true,
+                          decoration: const InputDecoration(
+                            hintText: 'Search pickup',
+                            border: InputBorder.none,
+                          ),
+                          onChanged: onSearchChanged,
+                        )
+                      : InkWell(
+                          onTap: onPickupTap,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text(
+                              pickup,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                ),
+                if (isEditingPickup)
+                  IconButton(
+                    tooltip: 'Search destination',
+                    icon: const Icon(Icons.close),
+                    onPressed: onDestinationTap,
+                  ),
+                IconButton(
+                  tooltip: 'Use my current location',
+                  onPressed: locating ? null : onUseCurrentLocation,
+                  icon: locating
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.my_location_outlined),
+                ),
+              ],
+            ),
+            const Divider(height: 1),
+            Row(
+              children: [
+                const Icon(
+                  Icons.location_on_outlined,
+                  color: EfataPalette.error,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: isEditingPickup
+                      ? InkWell(
+                          onTap: onDestinationTap,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Text(
+                              destination ?? 'Where to?',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
+                      : TextField(
+                          controller: controller,
+                          decoration: InputDecoration(
+                            hintText: destination ?? 'Where to?',
+                            border: InputBorder.none,
+                          ),
+                          onChanged: onSearchChanged,
+                        ),
+                ),
+                if (destination != null && !isEditingPickup)
+                  IconButton(
+                    tooltip: 'Edit destination',
+                    onPressed: onDestinationTap,
+                    icon: const Icon(Icons.edit_outlined),
+                  ),
+              ],
+            ),
+            if (suggestions.isNotEmpty)
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 190),
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: suggestions.length,
+                  itemBuilder: (context, index) {
+                    final suggestion = suggestions[index];
+                    return ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.place_outlined),
+                      title: Text(suggestion.title),
+                      subtitle: Text(suggestion.subtitle),
+                      onTap: () => onSuggestionTap(suggestion),
+                    );
+                  },
                 ),
               ),
-            ),
-            IconButton(
-              tooltip: 'Use my current location',
-              onPressed: locating ? null : onUseCurrentLocation,
-              icon: locating
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.my_location_outlined),
-            ),
-          ]),
-          const Divider(height: 1),
-          Row(children: [
-            const Icon(Icons.location_on_outlined, color: EfataPalette.error),
-            const SizedBox(width: 10),
-            Expanded(
-              child: isEditingPickup
-                  ? TextField(
-                      controller: controller,
-                      autofocus: true,
-                      decoration: const InputDecoration(hintText: 'Search pickup location', border: InputBorder.none),
-                      onChanged: onSearchChanged,
-                    )
-                  : TextField(
-                      controller: controller,
-                      decoration: InputDecoration(hintText: destination ?? 'Where to?', border: InputBorder.none),
-                      onTap: onDestinationTap,
-                      onChanged: onSearchChanged,
-                    ),
-            ),
-            if (destination != null && !isEditingPickup)
-              IconButton(tooltip: 'Edit destination', onPressed: onDestinationTap, icon: const Icon(Icons.edit_outlined)),
-          ]),
-          if (suggestions.isNotEmpty)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 190),
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: suggestions.length,
-                itemBuilder: (context, index) {
-                  final suggestion = suggestions[index];
-                  return ListTile(
-                    dense: true,
-                    leading: const Icon(Icons.place_outlined),
-                    title: Text(suggestion.title),
-                    subtitle: Text(suggestion.subtitle),
-                    onTap: () => onSuggestionTap(suggestion),
-                  );
-                },
-              ),
-            ),
-        ]),
+          ],
+        ),
       ),
     );
   }
@@ -822,55 +995,6 @@ class _RidePlace {
   final String label;
   final double latitude;
   final double longitude;
-}
-
-class _RouteCard extends StatelessWidget {
-  const _RouteCard({
-    required this.pickup,
-    required this.dropoff,
-    required this.onPickup,
-    required this.onDropoff,
-  });
-  final String? pickup;
-  final String? dropoff;
-  final VoidCallback onPickup;
-  final VoidCallback onDropoff;
-
-  @override
-  Widget build(BuildContext context) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        children: [
-          ListTile(
-            leading: const Icon(
-              Icons.circle_outlined,
-              color: EfataPalette.brandAccent,
-            ),
-            title: Text(pickup ?? 'Choose pickup'),
-            subtitle: Text(
-              pickup == null
-                  ? 'Use your location or select a point on the map'
-                  : 'Pickup',
-            ),
-            trailing: const Icon(Icons.edit_outlined),
-            onTap: onPickup,
-          ),
-          const Divider(height: 1, indent: 56),
-          ListTile(
-            leading: const Icon(
-              Icons.location_on_outlined,
-              color: EfataPalette.error,
-            ),
-            title: Text(dropoff ?? 'Where to?'),
-            subtitle: const Text('Destination'),
-            trailing: const Icon(Icons.edit_outlined),
-            onTap: onDropoff,
-          ),
-        ],
-      ),
-    ),
-  );
 }
 
 class _RideOptionCard extends StatelessWidget {
