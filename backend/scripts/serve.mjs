@@ -10,6 +10,9 @@ import me from '../api/me.mjs';
 import messages from '../api/messages.mjs';
 import orderAction from '../api/order-action.mjs';
 import orders from '../api/orders.mjs';
+import support from '../api/support.mjs';
+import cargoQuotes from '../api/cargo-quotes.mjs';
+import merchantAccess from '../api/merchant-access.mjs';
 
 const port = Number(process.env.PORT ?? 3000);
 createServer((req, res) => {
@@ -25,6 +28,9 @@ createServer((req, res) => {
   if (path === '/api/me') return me(req, res);
   if (path === '/api/messages') return messages(req, res);
   if (path === '/api/orders') return orders(req, res);
+  if (path === '/api/support') return support(req, res);
+  if (path === '/api/cargo-quotes') return cargoQuotes(req, res);
+  if (path === '/api/merchant-access') return merchantAccess(req, res);
   if (path === '/api/order-action') return orderAction(req, res);
   res.statusCode = 404;
   res.end();

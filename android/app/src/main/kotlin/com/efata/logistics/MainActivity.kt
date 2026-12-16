@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "googleRoutesApiKey" -> result.success(readMetadata("com.efata.google.ROUTES_API_KEY"))
+                "hasGoogleMapsApiKey" -> result.success(readMetadata("com.google.android.geo.API_KEY").isNotBlank())
                 else -> result.notImplemented()
             }
         }

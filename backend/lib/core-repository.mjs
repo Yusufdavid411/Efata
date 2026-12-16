@@ -1,3 +1,13 @@
+import { createTransportBookingRead } from './transport-booking-read.mjs';
+import { createTransportBookingMessages } from './transport-booking-messages.mjs';
+import { createMerchantAccess } from './merchant-access.mjs';
+import { createCargoQuotes } from './cargo-quotes.mjs';
+import { createTransportCatalog } from './transport-catalog.mjs';
+import { canMatchPickup, driverMatchLocation, matchRadiusKm, nigeriaState, nigeriaStateList, postgresStatePolygons, searchRideDrivers } from './driver-matching.mjs';
+import { createSupportRepository } from './support-repository.mjs';
+import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
+import { validExpiry } from './driver-inspection.mjs';
 import pg from 'pg';
 import { sendDriverReviewEmail } from './driver-email.mjs';
 
@@ -46,10 +56,18 @@ export function createCoreRepository({ url, ca }) {
           'defaultPickupLat', cp.default_pickup_lat,
           'defaultPickupLng', cp.default_pickup_lng) end as "customerProfile",
         case when dp.account_id is null then null else jsonb_build_object(
+          'operatingCountry', to_jsonb(dp)->>'operating_country',
+          'operatingRegion', to_jsonb(dp)->>'operating_region',
+          'rideClass', dp.ride_class,
           'vehicleType', dp.vehicle_type, 'plateNumber', dp.plate_number,
           'verificationStatus', dp.verification_status, 'isOnline', dp.is_online,
           'licenseUrl', dp.license_file_key,
+          'licenseReviewStatus', case to_jsonb(dp)->'inspection_review'->'checks'->>'driverLicence'
+            when 'true' then 'verified' when 'false' then 'corrections' else 'pending' end,
           'vehiclePhotoUrl', to_jsonb(dp)->>'vehicle_photo_url',
+          'inspectionSubmission', to_jsonb(dp)->'inspection_submission',
+          'inspectionRevision', to_jsonb(dp)->>'inspection_revision',
+          'verificationNotes', dp.verification_notes,
           'currentLat', dp.current_lat, 'currentLng', dp.current_lng,
           'heading', dp.heading, 'locationUpdatedAt', dp.location_updated_at,
           'totalEarnings', dp.total_earnings) end as "driverProfile"
@@ -65,12 +83,35 @@ export function createCoreRepository({ url, ca }) {
     const actor = await account(uid);
     if (!actor || actor.accountStatus !== 'active') throw new ApiError(403, 'account_unavailable');
     let condition;
+    let ordering = 'o.created_at desc, o.id desc';
     const values = [];
     if (scope === 'available' && actor.role === 'driver') {
       if (actor.driverProfile?.verificationStatus !== 'approved') {
         throw new ApiError(403, 'approved_driver_required');
       }
-      condition = `o.status = 'pending' and o.driver_id is null`;
+      const location = driverMatchLocation(actor.driverProfile);
+      if (!location) return { orders: [], nextPage: null };
+      const { lat, lng, state } = location;
+      values.push(lat, lng, matchRadiusKm, JSON.stringify(postgresStatePolygons(state)));
+      const distance = `(12742 * asin(least(1, sqrt(
+        power(sin(radians(o.pickup_lat - $1::double precision) / 2), 2) +
+        cos(radians($1::double precision)) * cos(radians(o.pickup_lat)) *
+        power(sin(radians(o.pickup_lng - $2::double precision) / 2), 2)
+      ))))`;
+      const pickup = 'point(o.pickup_lng, o.pickup_lat)';
+      condition = `o.status='pending' and o.driver_id is null
+        and abs(o.pickup_lat - $1) <= $3 / 110.0
+        and abs(o.pickup_lng - $2) <= $3 / 105.0
+        and ${distance} <= $3
+        and exists (
+          select 1 from jsonb_array_elements($4::jsonb) as regions(rings)
+          where ${pickup} <@ (rings->>0)::polygon
+          and not exists (
+            select 1 from jsonb_array_elements_text(rings) with ordinality as holes(ring, idx)
+            where idx > 1 and ${pickup} <@ ring::polygon
+          )
+        )`;
+      ordering = `${distance}, o.created_at desc, o.id desc`;
     } else if (scope === 'all' && actor.role === 'admin') {
       condition = 'true';
     } else if (scope === 'mine' && actor.role === 'driver') {
@@ -92,7 +133,7 @@ export function createCoreRepository({ url, ca }) {
     const result = await pool.query(`
       select ${orderFields()}
       from efata.orders o where ${condition}
-      order by o.created_at desc, o.id desc
+      order by ${ordering}
       limit $${values.length - 1} offset $${values.length}
     `, values);
     return { orders: result.rows.slice(0, limit), nextPage: result.rows.length > limit ? page + 1 : null };
@@ -185,10 +226,15 @@ export function createCoreRepository({ url, ca }) {
         if (actor.role !== 'driver' || actor.driverProfile?.verificationStatus !== 'approved' ||
             actor.driverProfile?.isOnline !== true) throw new ApiError(403, 'approved_online_driver_required');
         if (order.status !== 'pending' || order.driver_id) throw new ApiError(409, 'order_unavailable');
-        await client.query(
-          'select account_id from efata.driver_profiles where account_id=$1 for update',
-          [actor.id],
-        );
+        const profile = await client.query(`
+          select verification_status as "verificationStatus", is_online as "isOnline",
+            current_lat as "currentLat", current_lng as "currentLng",
+            location_updated_at as "locationUpdatedAt"
+          from efata.driver_profiles where account_id=$1 for update
+        `, [actor.id]);
+        if (!canMatchPickup(driverMatchLocation(profile.rows[0]), order.pickup_lat, order.pickup_lng)) {
+          throw new ApiError(409, 'pickup_outside_driver_area');
+        }
         const active = await client.query(`
           select 1 from efata.orders where driver_id=$1 and status in ('accepted','inTransit') limit 1
         `, [actor.id]);
@@ -305,6 +351,52 @@ export function createCoreRepository({ url, ca }) {
     if (!result.rowCount) throw new ApiError(404, 'order_not_found');
   };
 
+  const findRideDrivers = async ({ uid, pickupLat, pickupLng, rideClass }) => {
+    const actor = await account(uid);
+    if (!actor || actor.role !== 'customer' || actor.accountStatus !== 'active') {
+      throw new ApiError(403, 'passenger_account_required');
+    }
+    if (!['standard', 'executive'].includes(rideClass)) throw new ApiError(400, 'invalid_ride_class');
+    const state = nigeriaState(pickupLat, pickupLng);
+    if (!state) throw new ApiError(400, 'pickup_outside_supported_states');
+    const statePolygons = JSON.stringify(postgresStatePolygons(state));
+    const pickupPoint = 'point(dp.current_lng, dp.current_lat)';
+    const result = await pool.query(`
+      select dp.account_id as id, dp.ride_class as "rideClass",
+        dp.is_online as "isOnline", dp.verification_status as "verificationStatus",
+        dp.current_lat as "currentLat", dp.current_lng as "currentLng",
+        dp.location_updated_at as "locationUpdatedAt"
+      from efata.driver_profiles dp
+      join efata.accounts a on a.id=dp.account_id
+      where a.account_status='active' and dp.verification_status='approved'
+        and dp.is_online=true and dp.ride_class=$1
+        and dp.location_updated_at >= now() - interval '10 minutes'
+        and exists (
+          select 1 from jsonb_array_elements($2::jsonb) as regions(rings)
+          where ${pickupPoint} <@ (rings->>0)::polygon
+          and not exists (
+            select 1 from jsonb_array_elements_text(rings) with ordinality as holes(ring, idx)
+            where idx > 1 and ${pickupPoint} <@ ring::polygon
+          )
+        )
+        and not exists (
+          select 1 from efata.orders o where o.driver_id=dp.account_id
+            and o.status in ('accepted','inTransit')
+        )
+    `, [rideClass, statePolygons]);
+    const search = searchRideDrivers(result.rows, pickupLat, pickupLng, {
+      classEligible: (profile) => profile.rideClass === rideClass,
+    });
+    return {
+      search: search.search,
+      radiusKm: search.radiusKm,
+      driverCount: search.drivers.length,
+      nearestKm: search.drivers[0]?.distanceKm ?? null,
+      state: search.drivers[0]?.profile &&
+        driverMatchLocation(search.drivers[0].profile)?.state.name,
+    };
+  };
+
   const setDriverAvailability = async ({ uid, online, location }) => {
     const actor = await account(uid);
     if (!actor || actor.role !== 'driver' || actor.accountStatus !== 'active' ||
@@ -367,9 +459,14 @@ export function createCoreRepository({ url, ca }) {
       result = await pool.query(`
         select a.id,a.supabase_auth_id as "legacyId",a.display_name as name,a.email,a.phone,
           a.photo_url as "photoUrl",a.profile_completed as "profileCompleted",
-          a.account_status as "accountStatus",dp.vehicle_type as "vehicleType",
+          a.account_status as "accountStatus",a.email_verified as "emailVerified",
+          to_jsonb(dp)->>'operating_country' as "operatingCountry",
+          to_jsonb(dp)->>'operating_region' as "operatingRegion",dp.ride_class as "rideClass",dp.vehicle_type as "vehicleType",
           dp.plate_number as "plateNumber",dp.license_file_key as "licenseFileKey",
           to_jsonb(dp)->>'vehicle_photo_url' as "vehiclePhotoUrl",
+          to_jsonb(dp)->'inspection_submission' as "inspectionSubmission",
+          to_jsonb(dp)->'inspection_review' as "inspectionReview",
+          to_jsonb(dp)->>'inspection_revision' as "inspectionRevision",
           case when dp.license_file_key like 'https://res.cloudinary.com/dk21bi5fg/image/upload/%'
             then dp.license_file_key end as "licenseUrl",
           dp.verification_status as "verificationStatus",dp.verification_notes as "verificationNotes",
@@ -425,7 +522,7 @@ export function createCoreRepository({ url, ca }) {
     };
   };
 
-  const performAdminAction = async ({ uid, action, targetId, status, note, suspended }) => {
+  const performAdminAction = async ({ uid, action, targetId, status, note, suspended, review, revision, rideClass }) => {
     const client = await pool.connect();
     try {
       await client.query('begin');
@@ -434,14 +531,46 @@ export function createCoreRepository({ url, ca }) {
       let result;
       let metadata;
       let approvalEmail;
-      if (action === 'driver-status') {
+      if (action === 'driver-ride-class') {
+        if (!['standard', 'executive', 'unassigned'].includes(rideClass)) {
+          throw new ApiError(400, 'invalid_ride_class');
+        }
+        result = await client.query(`
+          update efata.driver_profiles set ride_class=$2,is_online=false
+          where account_id=$1 and verification_status='approved'
+          returning account_id as id,ride_class as "rideClass"
+        `, [targetId, rideClass === 'unassigned' ? null : rideClass]);
+        if (!result.rowCount) throw new ApiError(409, 'approved_driver_required');
+        targetType = 'driver';
+        metadata = { rideClass: rideClass === 'unassigned' ? null : rideClass };
+      } else if (action === 'driver-inspection') {
+        const passed = Object.values(review).every(Boolean);
+        result = await client.query(`
+          update efata.driver_profiles set inspection_review=$3::jsonb,
+            verification_status=case when $4 then verification_status else 'rejected' end,
+            verification_notes=nullif($5,''),is_online=false
+          where account_id=$1 and inspection_revision=$2 and verification_status='pending'
+            and inspection_submission is not null
+          returning account_id as id,verification_status as status
+        `, [targetId, revision, JSON.stringify({ checks: review, passed, reviewerId: actor.id,
+          reviewedAt: new Date().toISOString() }), passed, note.slice(0, 1000)]);
+        if (!result.rowCount) throw new ApiError(409, 'inspection_submission_changed');
+        targetType = 'driver';
+        metadata = { revision, passed, checks: review, note: note.slice(0, 1000) || null };
+      } else if (action === 'driver-status') {
         const allowed = new Set(['pending', 'incomplete', 'approved', 'rejected', 'suspended']);
         if (!allowed.has(status)) throw new ApiError(400, 'invalid_driver_status');
-        const target = await client.query(`select a.email, dp.verification_status
+        const target = await client.query(`select a.email, dp.verification_status,
+          to_jsonb(dp)->'inspection_submission' as submission, to_jsonb(dp)->'inspection_review' as review
           from efata.accounts a join efata.driver_profiles dp on dp.account_id=a.id
           where a.id=$1 for update of a,dp`, [targetId]);
         if (status === 'approved' && target.rows[0]?.verification_status !== 'approved') {
-          approvalEmail = target.rows[0]?.email;
+          const evidence = target.rows[0];
+          if (evidence && (!evidence.review?.passed || evidence.review.checks?.driverLicence !== true || !validExpiry(evidence.submission?.registrationExpires) ||
+              !validExpiry(evidence.submission?.roadworthinessExpires))) {
+            throw new ApiError(409, 'passed_driver_inspection_required');
+          }
+          approvalEmail = evidence?.email;
         }
         result = await client.query(`
           update efata.driver_profiles set verification_status=$2,
@@ -504,7 +633,33 @@ export function createCoreRepository({ url, ca }) {
     }
   };
 
+  const merchantAccess = createMerchantAccess({ pool, account, ApiError });
+  const transportCatalog = createTransportCatalog({ pool, account, ApiError });
+  const bookingRead = createTransportBookingRead({ pool, account, ApiError });
+  const bookingMessages = createTransportBookingMessages({ pool, account, ApiError,
+    requireMerchantPark: merchantAccess.requireMerchantPark });
+  const cargoQuotes = createCargoQuotes({ pool, account, ApiError,
+    requireMerchantPark: merchantAccess.requireMerchantPark });
   return {
+    ...merchantAccess,
+    ...bookingMessages,
+    async readTransportBookings(uid, params) {
+      if (process.env.EFATA_TRANSPORT_BOOKINGS_PILOT !== '1' || process.env.VERCEL_ENV === 'production') {
+        throw new ApiError(503, 'transport_bookings_unavailable');
+      }
+      return bookingRead.readTransportBookings(uid, params);
+    },
+    ...cargoQuotes,
+    ...createSupportRepository({ pool, account, ApiError }),
+    ...transportCatalog,
+    async readTransport(uid, params) {
+      const result = await transportCatalog.readTransport(uid, params);
+      if (params.get('transport') === 'cargo') {
+        result.cargoQuotesEnabled = process.env.EFATA_CARGO_QUOTES_PILOT === '1' &&
+          process.env.VERCEL_ENV !== 'production';
+      }
+      return result;
+    },
     getMe: account, bootstrapAccount, listOrders, getOrder, createOrder, transitionOrder,
     listMessages, sendMessage, markMessagesRead,
     setDriverAvailability, updateDriverLocation, getDriverLocation,
@@ -518,13 +673,27 @@ export function createCoreRepository({ url, ca }) {
         if (!actor || actor.accountStatus !== 'active' || !['customer','driver'].includes(actor.role)) {
           throw new ApiError(403, 'account_unavailable');
         }
-        const { name, phone, address, vehicleType, plateNumber, licenseUrl, photoUrl, vehiclePhotoUrl } =
-          Object.fromEntries(Object.entries(data).map(([key, value]) => [key, value.trim()]));
+        const { inspection, ...profileFields } = data;
+        const { name, phone, address, operatingCountry, operatingRegion, vehicleType, plateNumber, licenseUrl, photoUrl, vehiclePhotoUrl } =
+          Object.fromEntries(Object.entries(profileFields).map(([key, value]) => [key, value.trim()]));
         if (actor.role === 'customer') {
-          if (vehicleType || plateNumber || licenseUrl || vehiclePhotoUrl) throw new ApiError(400, 'invalid_profile');
+          if (operatingCountry || operatingRegion || inspection || vehicleType || plateNumber || licenseUrl || vehiclePhotoUrl) throw new ApiError(400, 'invalid_profile');
           if (address) await client.query('update efata.customer_profiles set default_pickup_address=$2 where account_id=$1', [actor.id, address]);
         } else {
           if (address) throw new ApiError(400, 'invalid_profile');
+          if (operatingCountry || operatingRegion) {
+            const country = operatingCountry?.toUpperCase();
+            const region = country === 'NG'
+              ? nigeriaStateList.find(state =>
+                state.name.toLowerCase() === operatingRegion?.toLowerCase() ||
+                (state.code === 'NG-FC' && ['abuja', 'fct', 'federal capital territory'].includes(operatingRegion?.toLowerCase())))?.name
+              : operatingRegion;
+            if (!/^[A-Z]{2}$/.test(country ?? '') || !region) {
+              throw new ApiError(400, 'invalid_operating_region');
+            }
+            await client.query('update efata.driver_profiles set operating_country=$2, operating_region=$3 where account_id=$1',
+              [actor.id, country, region]);
+          }
           if (licenseUrl && actor.driverProfile?.verificationStatus === 'approved' &&
               licenseUrl !== actor.driverProfile.licenseUrl) throw new ApiError(409, 'license_already_approved');
           await client.query(`
@@ -552,7 +721,34 @@ export function createCoreRepository({ url, ca }) {
             (vehicleType ?? actor.driverProfile?.vehicleType) &&
             (plateNumber ?? actor.driverProfile?.plateNumber) &&
             (licenseUrl ?? actor.driverProfile?.licenseUrl)));
-        if (actor.role === 'driver' && complete) {
+        let inspectionSubmitted = false;
+        if (actor.role === 'driver') {
+          const previous = actor.driverProfile;
+          const evidenceChanged = Object.entries({ vehicleType, plateNumber, licenseUrl, vehiclePhotoUrl })
+            .some(([key, value]) => value && value !== previous?.[key]);
+          if (inspection) {
+            if (previous?.verificationStatus === 'suspended') throw new ApiError(403, 'account_unavailable');
+            if (!complete || !(vehiclePhotoUrl ?? previous?.vehiclePhotoUrl)) {
+              throw new ApiError(400, 'driver_documents_required');
+            }
+            const unchangedSubmission = !evidenceChanged &&
+              ['pending', 'approved'].includes(previous?.verificationStatus) &&
+              isDeepStrictEqual(inspection, previous.inspectionSubmission);
+            if (!unchangedSubmission) {
+              await client.query(`update efata.driver_profiles set inspection_submission=$2::jsonb,
+                inspection_revision=$3,inspection_review=null,verification_status='pending',
+                verification_notes=null,is_online=false where account_id=$1`,
+              [actor.id, JSON.stringify(inspection), randomUUID()]);
+              inspectionSubmitted = true;
+            }
+          } else if (evidenceChanged && previous?.inspectionRevision) {
+            await client.query(`update efata.driver_profiles set inspection_submission=null,
+              inspection_revision=null,inspection_review=null,is_online=false,
+              verification_status=case when verification_status='suspended' then 'suspended' else 'incomplete' end
+              where account_id=$1`, [actor.id]);
+          }
+        }
+        if (actor.role === 'driver' && complete && !actor.driverProfile?.inspectionRevision && !inspectionSubmitted) {
           await client.query(`update efata.driver_profiles set verification_status='pending'
             where account_id=$1 and verification_status in ('incomplete','rejected')`, [actor.id]);
         }
@@ -562,7 +758,7 @@ export function createCoreRepository({ url, ca }) {
         const updated = await account(uid, client);
         await client.query('commit');
         if (updated.driverProfile?.verificationStatus === 'pending' &&
-            (actor.driverProfile?.verificationStatus !== 'pending' ||
+            (inspectionSubmitted || actor.driverProfile?.verificationStatus !== 'pending' ||
              (licenseUrl && licenseUrl !== actor.driverProfile?.licenseUrl) ||
              (vehiclePhotoUrl && vehiclePhotoUrl !== actor.driverProfile?.vehiclePhotoUrl))) {
           await sendDriverReviewEmail(updated.email, 'pending');
@@ -574,6 +770,18 @@ export function createCoreRepository({ url, ca }) {
       } finally {
         client.release();
       }
+    },
+    findRideDrivers,
+    async isEmailAvailable(uid, email) {
+      const result = await pool.query(`select 1 from efata.accounts
+        where lower(email)=$2 and supabase_auth_id is distinct from $1 limit 1`, [uid, email]);
+      return result.rowCount === 0;
+    },
+    async syncCustomerEmail(uid, verifiedEmail) {
+      await pool.query(`update efata.accounts set email=$2, email_verified=true
+        where supabase_auth_id=$1 and role in ('customer','driver') and account_status='active'
+          and (email is distinct from $2 or email_verified is not true)`, [uid, verifiedEmail]);
+      return account(uid);
     },
     async findSupabaseIdentity(id) {
       const result = await pool.query(`

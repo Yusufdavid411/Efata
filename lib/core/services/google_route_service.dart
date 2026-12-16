@@ -31,7 +31,12 @@ class GoogleRouteService {
   );
   static const int _maxCachedRoutes = 80;
 
-  static final Map<String, Future<GoogleRouteResult?>> _requestCache = {};
+  static const _cacheLifetime = Duration(minutes: 2);
+  static final Map<
+    String,
+    ({Future<GoogleRouteResult?> request, DateTime expires})
+  >
+  _requestCache = {};
   static String? _runtimeApiKey;
 
   static Future<GoogleRouteResult?> routeBetween({
@@ -43,15 +48,29 @@ class GoogleRouteService {
     if (apiKey.isEmpty) return null;
 
     final key = _routeKey(pickup, dropoff, precision: cachePrecision);
-    if (_requestCache.length > _maxCachedRoutes &&
-        !_requestCache.containsKey(key)) {
+    final now = DateTime.now();
+    _requestCache.removeWhere((_, entry) => !entry.expires.isAfter(now));
+    final existing = _requestCache[key];
+    if (existing != null) return existing.request;
+    if (_requestCache.length >= _maxCachedRoutes) {
       _requestCache.remove(_requestCache.keys.first);
     }
 
-    return _requestCache.putIfAbsent(
-      key,
-      () => _fetchRoute(apiKey: apiKey, pickup: pickup, dropoff: dropoff),
+    final request = _fetchRoute(
+      apiKey: apiKey,
+      pickup: pickup,
+      dropoff: dropoff,
     );
+    _requestCache[key] = (request: request, expires: now.add(_cacheLifetime));
+    GoogleRouteResult? result;
+    try {
+      result = await request;
+      return result;
+    } finally {
+      if (result == null && identical(_requestCache[key]?.request, request)) {
+        _requestCache.remove(key);
+      }
+    }
   }
 
   static Future<String> _apiKey() async {
@@ -114,7 +133,7 @@ class GoogleRouteService {
             },
             'travelMode': 'DRIVE',
             'routingPreference': 'TRAFFIC_AWARE',
-            'polylineQuality': 'OVERVIEW',
+            'polylineQuality': 'HIGH_QUALITY',
           }),
         )
         .timeout(const Duration(seconds: 15));
@@ -132,8 +151,10 @@ class GoogleRouteService {
 
     if (encodedPolyline == null || encodedPolyline.isEmpty) return null;
 
+    final points = _decodePolyline(encodedPolyline);
+    if (points.length < 2) return null;
     return GoogleRouteResult(
-      points: _decodePolyline(encodedPolyline),
+      points: points,
       distanceMeters: (route['distanceMeters'] as num?)?.toInt() ?? 0,
       durationSeconds: _parseDuration(route['duration']),
     );

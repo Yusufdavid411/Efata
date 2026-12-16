@@ -38,9 +38,40 @@ class EfataApiClient {
     return EfataAccount.fromJson(_map(json['account']));
   }
 
-  Future<EfataAccount> updateProfile(Map<String, String> fields) async {
+  Future<EfataAccount> updateProfile(Map<String, dynamic> fields) async {
     final json = await _request('PATCH', '/api/me', body: fields);
     return EfataAccount.fromJson(_map(json['account']));
+  }
+
+  Future<void> requestEmailChange(String email) async {
+    await _request('PATCH', '/api/me', body: {'email': email});
+  }
+
+  Future<Map<String, dynamic>> readSupport({
+    String? id,
+    int page = 1,
+    int messagePage = 1,
+  }) => _request(
+    'GET',
+    '/api/support',
+    query: {
+      if (id != null) 'id': id,
+      if (page != 1) 'page': '$page',
+      if (messagePage != 1) 'messagePage': '$messagePage',
+    },
+  ).timeout(const Duration(seconds: 20));
+
+  Future<String> writeSupport(Map<String, dynamic> fields) async {
+    final result = await _request(
+      'POST',
+      '/api/support',
+      body: fields,
+    ).timeout(const Duration(seconds: 25));
+    final id = _map(result['request'])['id'];
+    if (id is! String || id.isEmpty) {
+      throw const EfataApiException('invalid_server_response', statusCode: 502);
+    }
+    return id;
   }
 
   Future<EfataAccount> bootstrapAccount({String? role}) async {
@@ -51,6 +82,101 @@ class EfataApiClient {
     );
     return EfataAccount.fromJson(_map(json['account']));
   }
+
+  Future<Map<String, dynamic>> discoverTransport({
+    required String service,
+    String? state,
+    String? destinationState,
+    double? lat,
+    double? lng,
+  }) => _request(
+    'GET',
+    '/api/orders',
+    query: {
+      'transport': service,
+      if (state != null) 'state': state,
+      if (destinationState != null) 'destinationState': destinationState,
+      if (lat != null && lng != null) 'lat': lat.toStringAsFixed(3),
+      if (lat != null && lng != null) 'lng': lng.toStringAsFixed(3),
+    },
+  ).timeout(const Duration(seconds: 20));
+
+  Future<Map<String, dynamic>> readTransportBookings({
+    String scope = 'active',
+    int page = 1,
+  }) => _request(
+    'GET',
+    '/api/orders',
+    query: {
+      'transport': 'passenger',
+      'bookings': '1',
+      'scope': scope,
+      if (page != 1) 'page': '$page',
+    },
+  ).timeout(const Duration(seconds: 20));
+
+  Future<Map<String, dynamic>> readTransportBookingMessages(String reference) =>
+      _request(
+        'GET',
+        '/api/orders',
+        query: {'transport': 'booking-messages', 'reference': reference},
+      ).timeout(const Duration(seconds: 20));
+
+  Future<Map<String, dynamic>> sendTransportBookingMessage({
+    required String reference,
+    required String body,
+    required String clientKey,
+  }) => _request(
+    'POST',
+    '/api/orders',
+    query: const {'transport': 'booking-messages'},
+    body: {
+      'reference': reference,
+      'kind': 'message',
+      'body': body,
+      'clientKey': clientKey,
+    },
+  ).timeout(const Duration(seconds: 20));
+
+  Future<Map<String, dynamic>> readCargoQuotes() =>
+      _request('GET', '/api/cargo-quotes').timeout(const Duration(seconds: 20));
+
+  Future<Map<String, dynamic>> requestCargoQuote(Map<String, dynamic> fields) =>
+      _request(
+        'POST',
+        '/api/cargo-quotes',
+        body: {...fields, 'action': 'request'},
+      ).timeout(const Duration(seconds: 20));
+
+  Future<Map<String, dynamic>> startTransportCheckout(String departureId) =>
+      _request(
+        'POST',
+        '/api/orders',
+        query: const {'transport': 'passenger'},
+        body: {'action': 'checkout-start', 'departureId': departureId},
+      ).timeout(const Duration(seconds: 20));
+
+  Future<Map<String, dynamic>> verifyTransportCheckout(String reference) =>
+      _request(
+        'POST',
+        '/api/orders',
+        query: const {'transport': 'passenger'},
+        body: {'action': 'checkout-verify', 'reference': reference},
+      ).timeout(const Duration(seconds: 20));
+
+  Future<Map<String, dynamic>> holdTransportSeats({
+    required String departureId,
+    required Object selection,
+  }) => _request(
+    'POST',
+    '/api/orders',
+    query: const {'transport': 'passenger'},
+    body: {
+      'action': 'hold-seats',
+      'departureId': departureId,
+      'selection': selection,
+    },
+  ).timeout(const Duration(seconds: 20));
 
   Future<EfataOrderPage> listOrders({
     String scope = 'mine',
@@ -100,6 +226,63 @@ class EfataApiClient {
       query: {'id': orderId, 'includePhoto': '1'},
     );
     return _map(json['order'])['parcelPhoto'] as String?;
+  }
+
+  Future<EfataRideAvailability> rideAvailability({
+    required double pickupLat,
+    required double pickupLng,
+    required String rideClass,
+  }) async {
+    final json = await _request(
+      'POST',
+      '/api/ride-availability',
+      body: {
+        'pickup': {'lat': pickupLat, 'lng': pickupLng},
+        'rideClass': rideClass,
+      },
+    ).timeout(const Duration(seconds: 15));
+    return EfataRideAvailability.fromJson(_map(json['availability']));
+  }
+
+  Future<EfataRideQuote> quoteRide({
+    required String pickup,
+    required double pickupLat,
+    required double pickupLng,
+    required String dropoff,
+    required double dropoffLat,
+    required double dropoffLng,
+  }) async {
+    final json = await _request(
+      'POST',
+      '/api/ride-booking',
+      body: {
+        'action': 'quote',
+        'pickup': {'label': pickup, 'lat': pickupLat, 'lng': pickupLng},
+        'dropoff': {'label': dropoff, 'lat': dropoffLat, 'lng': dropoffLng},
+      },
+    ).timeout(const Duration(seconds: 25));
+    return EfataRideQuote.fromJson(_map(json['quote']));
+  }
+
+  Future<EfataOrder> bookRide({
+    required String quoteId,
+    required String rideClass,
+    required String paymentMethod,
+    DateTime? scheduledFor,
+  }) async {
+    final json = await _request(
+      'POST',
+      '/api/ride-booking',
+      body: {
+        'action': 'book',
+        'quoteId': quoteId,
+        'rideClass': rideClass,
+        'paymentMethod': paymentMethod,
+        if (scheduledFor != null)
+          'scheduledFor': scheduledFor.toUtc().toIso8601String(),
+      },
+    ).timeout(const Duration(seconds: 25));
+    return EfataOrder.fromJson(_map(json['order']));
   }
 
   Future<EfataOrder> createOrder({

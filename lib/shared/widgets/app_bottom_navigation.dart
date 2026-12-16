@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 class AppBottomNavigation extends StatelessWidget {
   const AppBottomNavigation({
@@ -28,9 +29,8 @@ class AppBottomNavigation extends StatelessWidget {
           }
         : switch (index) {
             0 => '/customerHome',
-            1 => '/createOrder',
-            2 => '/orders',
-            3 => '/customerProfile',
+            1 => '/orders',
+            2 => '/customerProfile',
             _ => '/customerHome',
           };
 
@@ -48,7 +48,7 @@ class AppBottomNavigation extends StatelessWidget {
         selectedIndex: currentIndex,
         height: 66,
         backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
+        surfaceTintColor: EfataPalette.transparent,
         indicatorColor: colors.primaryContainer,
         elevation: 0,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
@@ -76,11 +76,6 @@ class AppBottomNavigation extends StatelessWidget {
                   icon: Icon(Icons.home_outlined),
                   selectedIcon: Icon(Icons.home_rounded),
                   label: 'Dashboard',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.add_road_outlined),
-                  selectedIcon: Icon(Icons.add_road_rounded),
-                  label: 'Send',
                 ),
                 NavigationDestination(
                   icon: Icon(Icons.receipt_long_outlined),

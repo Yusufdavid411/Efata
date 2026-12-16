@@ -1,13 +1,13 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:logistics_app/core/services/efata_api_client.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:http/http.dart' as http;
-import 'package:logistics_app/core/services/app_notification_banner_service.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../core/models/efata_api_models.dart';
+import '../../core/services/efata_api_client.dart';
 import 'driver_home_screen.dart';
+import 'vehicle_inspection_screen.dart';
 
 class DriverOnboardingScreen extends StatefulWidget {
   const DriverOnboardingScreen({super.key, this.returnToProfile = false});
@@ -19,390 +19,319 @@ class DriverOnboardingScreen extends StatefulWidget {
 }
 
 class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
-  final TextEditingController nameController = TextEditingController();
-  final TextEditingController phoneController = TextEditingController();
-  final TextEditingController plateController = TextEditingController();
+  final api = EfataApiClient.instance;
+  late Future<EfataAccount> account = api.getMe();
 
-  String vehicleType = 'Truck';
-  bool licenseUploaded = false;
-  bool isUploadingLicense = false;
-  bool isSaving = false;
-  String? licenseUrl;
-  String? vehiclePhotoUrl;
-  bool approved = false;
+  Future<String?> _uploadPhoto() async {
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1800,
+      imageQuality: 85,
+    );
+    if (image == null) return null;
+    final request =
+        http.MultipartRequest(
+            'POST',
+            Uri.parse('https://api.cloudinary.com/v1_1/dk21bi5fg/image/upload'),
+          )
+          ..fields['upload_preset'] = 'profile_upload'
+          ..files.add(await http.MultipartFile.fromPath('file', image.path));
+    final response = await http.Response.fromStream(await request.send());
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError('Photo upload failed');
+    }
+    final url = (jsonDecode(response.body) as Map)['secure_url'] as String?;
+    if (url == null || url.isEmpty) throw StateError('Photo URL missing');
+    return url;
+  }
+
+  Future<void> _open(Widget page) async {
+    await Navigator.of(
+      context,
+    ).push<void>(MaterialPageRoute(builder: (_) => page));
+    if (mounted) setState(() => account = api.getMe());
+  }
+
+  Widget _step(String title, String status, IconData icon, Widget page) => Card(
+    child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(status),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => _open(page),
+    ),
+  );
+
+  Widget _info(String title, String description) => Scaffold(
+    appBar: AppBar(title: Text(title)),
+    body: ListView(
+      padding: const EdgeInsets.all(20),
+      children: [Text(description)],
+    ),
+  );
 
   @override
-  void initState() {
-    super.initState();
-    loadSavedProfile();
-  }
-
-  Future<void> loadSavedProfile() async {
-    try {
-      final account = await EfataApiClient.instance.getMe();
-      if (!mounted) return;
-      nameController.text = account.displayName;
-      phoneController.text = account.phone ?? '';
-      plateController.text =
-          account.driverProfile?['plateNumber']?.toString() ?? '';
-      setState(() {
-        vehicleType =
-            account.driverProfile?['vehicleType']?.toString() ?? 'Truck';
-        approved = account.driverProfile?['verificationStatus'] == 'approved';
-        vehiclePhotoUrl = account.driverProfile?['vehiclePhotoUrl']?.toString();
-        licenseUrl = account.driverProfile?['licenseUrl']?.toString();
-        licenseUploaded = licenseUrl?.isNotEmpty == true;
-      });
-    } catch (_) {
-      if (mounted)
-        AppNotificationBannerService.error('Could not load your profile.');
-    }
-  }
-
-  Future<void> uploadLicense({bool vehicle = false}) async {
-    setState(() => isUploadingLicense = true);
-
-    try {
-      final image = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1800,
-        imageQuality: 85,
-      );
-      if (image == null || !mounted) return;
-      final file = File(image.path);
-      final uri = Uri.parse(
-        'https://api.cloudinary.com/v1_1/dk21bi5fg/image/upload',
-      );
-
-      final request = http.MultipartRequest('POST', uri)
-        ..fields['upload_preset'] = 'profile_upload'
-        ..files.add(await http.MultipartFile.fromPath('file', file.path));
-
-      final response = await request.send();
-      final body = await response.stream.bytesToString();
-      final data = jsonDecode(body) as Map<String, dynamic>;
-
-      if (response.statusCode != 200 && response.statusCode != 201) {
-        throw Exception(data['error']?['message'] ?? 'License upload failed');
-      }
-
-      final uploadedUrl = data['secure_url']?.toString();
-      if (uploadedUrl == null || uploadedUrl.isEmpty) {
-        throw Exception('No license URL returned');
-      }
-
-      if (!mounted) return;
-      setState(() {
-        if (vehicle) {
-          vehiclePhotoUrl = uploadedUrl;
-        } else {
-          licenseUrl = uploadedUrl;
-          licenseUploaded = true;
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Driver setup'),
+      leading: BackButton(
+        onPressed: () {
+          if (Navigator.canPop(context)) {
+            Navigator.pop(context);
+          } else {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(builder: (_) => const DriverHomeScreen()),
+            );
+          }
+        },
+      ),
+    ),
+    body: FutureBuilder<EfataAccount>(
+      future: account,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(
+            child: FilledButton.tonal(
+              onPressed: () => setState(() => account = api.getMe()),
+              child: const Text('Retry driver setup'),
+            ),
+          );
         }
-      });
-
-      AppNotificationBannerService.success(
-        vehicle ? 'Vehicle photo uploaded.' : 'Driver license uploaded.',
-        title: 'Upload complete',
-      );
-    } catch (e) {
-      if (!mounted) return;
-      AppNotificationBannerService.error(
-        'Upload failed: $e',
-        title: 'Upload failed',
-      );
-    } finally {
-      if (mounted) {
-        setState(() => isUploadingLicense = false);
-      }
-    }
-  }
-
-  Future<void> submit() async {
-    if (nameController.text.trim().isEmpty ||
-        phoneController.text.trim().isEmpty ||
-        plateController.text.trim().isEmpty ||
-        (!approved && (!licenseUploaded || vehiclePhotoUrl == null))) {
-      AppNotificationBannerService.error(
-        'Complete all fields and upload your license and vehicle photo.',
-        title: 'Missing driver details',
-      );
-      return;
-    }
-
-    setState(() => isSaving = true);
-
-    try {
-      final account = await EfataApiClient.instance.updateProfile({
-        'name': nameController.text.trim(),
-        'phone': phoneController.text.trim(),
-        'vehicleType': vehicleType,
-        'plateNumber': plateController.text.trim(),
-        if (!approved && licenseUrl != null) 'licenseUrl': licenseUrl!,
-        if (vehiclePhotoUrl != null) 'vehiclePhotoUrl': vehiclePhotoUrl!,
-      });
-      if (!mounted) return;
-      if (account.driverProfile?['verificationStatus'] == 'pending') {
-        AppNotificationBannerService.success(
-          'Please allow 24 to 48 hours for review.',
-          title: 'Documents received',
+        final driver = snapshot.data;
+        if (driver == null)
+          return const Center(child: CircularProgressIndicator());
+        final profile = driver.driverProfile ?? {};
+        final inspectionStatus = switch (profile['verificationStatus']) {
+          'approved' => 'Approved by Efata',
+          'rejected' => 'Changes requested',
+          'suspended' => 'Suspended',
+          'pending' when profile['inspectionRevision'] != null =>
+            'Submitted · under review',
+          _ => 'Add your licence, vehicle documents and photos',
+        };
+        final detailsSaved =
+            driver.displayName.trim().isNotEmpty &&
+            profile['operatingCountry'] != null &&
+            profile['operatingRegion'] != null;
+        return SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text(
+                'Driver verification',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Complete each step separately. Efata reviews your vehicle evidence before approving it.',
+              ),
+              const SizedBox(height: 18),
+              _step(
+                'Driver details',
+                detailsSaved
+                    ? 'Completed · edit anytime'
+                    : 'Name and operating location',
+                Icons.person_outline,
+                _DriverFields(
+                  title: 'Driver details',
+                  fields: {
+                    'name': ('Full name', driver.displayName),
+                    'operatingCountry': (
+                      'Country code (e.g. NG)',
+                      profile['operatingCountry']?.toString() ?? 'NG',
+                    ),
+                    'operatingRegion': (
+                      'State or region (e.g. Federal Capital Territory)',
+                      profile['operatingRegion']?.toString() ?? '',
+                    ),
+                  },
+                  onSave: (data) => api.updateProfile(data),
+                ),
+              ),
+              _step(
+                'Phone verification',
+                driver.phone == null
+                    ? 'Add your phone number'
+                    : 'Number saved · SMS verification unavailable',
+                Icons.phone_outlined,
+                _DriverFields(
+                  title: 'Phone verification',
+                  fields: {'phone': ('Phone number', driver.phone ?? '')},
+                  note:
+                      'Save the number you use for deliveries. SMS verification is unavailable right now.',
+                  onSave: (data) => api.updateProfile(data),
+                ),
+              ),
+              _step(
+                'Email verification',
+                driver.emailVerified
+                    ? 'Verified · ${driver.email}'
+                    : 'Confirmation required',
+                Icons.email_outlined,
+                _DriverFields(
+                  title: 'Email verification',
+                  fields: {'email': ('New email address', '')},
+                  note:
+                      'Current email: ${driver.email}. If you change it, follow the confirmation link from Efata to finish.',
+                  button: 'Send confirmation',
+                  success: 'Follow the confirmation link sent to your inbox.',
+                  onSave: (data) => api.requestEmailChange(data['email']!),
+                ),
+              ),
+              _step(
+                'Vehicle inspection',
+                inspectionStatus,
+                Icons.fact_check_outlined,
+                VehicleInspectionScreen(
+                  initial: (profile['inspectionSubmission'] as Map?)
+                      ?.cast<String, dynamic>(),
+                  initialProfile: profile,
+                  uploadPhoto: _uploadPhoto,
+                  onSubmit: (data) async {
+                    await api.updateProfile(data);
+                  },
+                ),
+              ),
+              _step(
+                'NIN verification',
+                'Unavailable',
+                Icons.badge_outlined,
+                _info(
+                  'NIN verification',
+                  'This step will open when Efata connects its Nigerian identity verification provider.',
+                ),
+              ),
+              _step(
+                'Face verification',
+                'Unavailable',
+                Icons.face_outlined,
+                _info(
+                  'Face verification',
+                  'This step will open when secure video identity verification is available.',
+                ),
+              ),
+              if (!widget.returnToProfile)
+                TextButton(
+                  onPressed: () => Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(builder: (_) => const DriverHomeScreen()),
+                  ),
+                  child: const Text('Go to driver dashboard'),
+                ),
+            ],
+          ),
         );
-      }
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => isSaving = false);
-      AppNotificationBannerService.error('Could not save your driver profile.');
-      return;
-    }
+      },
+    ),
+  );
+}
 
-    if (!mounted) return;
+class _DriverFields extends StatefulWidget {
+  const _DriverFields({
+    required this.title,
+    required this.fields,
+    required this.onSave,
+    this.note,
+    this.button = 'Save details',
+    this.success,
+  });
 
-    setState(() => isSaving = false);
-    if (widget.returnToProfile) {
-      Navigator.pop(context);
-      return;
-    }
+  final String title;
+  final Map<String, (String, String)> fields;
+  final Future<dynamic> Function(Map<String, String>) onSave;
+  final String? note, success;
+  final String button;
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const DriverHomeScreen()),
-    );
-  }
+  @override
+  State<_DriverFields> createState() => _DriverFieldsState();
+}
 
-  Future<void> skipOnboarding() async {
-    if (!mounted) return;
-
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (_) => const DriverHomeScreen()),
-    );
-  }
+class _DriverFieldsState extends State<_DriverFields> {
+  final form = GlobalKey<FormState>();
+  late final controllers = {
+    for (final field in widget.fields.entries)
+      field.key: TextEditingController(text: field.value.$2),
+  };
+  bool saving = false;
+  String? error;
 
   @override
   void dispose() {
-    nameController.dispose();
-    phoneController.dispose();
-    plateController.dispose();
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
+  Future<void> _save() async {
+    if (!form.currentState!.validate()) return;
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      await widget.onSave(
+        controllers.map((key, value) => MapEntry(key, value.text.trim())),
+      );
+      if (!mounted) return;
+      if (widget.success != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(widget.success!)));
+      }
+      Navigator.pop(context);
+    } catch (failure) {
+      if (mounted)
+        setState(() {
+          saving = false;
+          error =
+              failure is EfataApiException &&
+                  failure.code == 'invalid_operating_region'
+              ? 'Enter a two-letter country code and a valid state or region.'
+              : 'Could not save this step. Check the details and try again.';
+        });
+    }
+  }
+
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Driver Setup'),
-        automaticallyImplyLeading: false,
-      ),
-      body: SafeArea(
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(widget.title)),
+    body: SafeArea(
+      child: Form(
+        key: form,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 26),
+          padding: const EdgeInsets.all(20),
           children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: Theme.of(
-                  context,
-                ).colorScheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Icon(
-                Icons.local_shipping_outlined,
-                color: Theme.of(context).colorScheme.primary,
-                size: 32,
-              ),
-            ),
-            const SizedBox(height: 22),
-            const Text(
-              "Set up your driver profile",
-              style: TextStyle(
-                color: Color(0xFF0F172A),
-                fontSize: 28,
-                height: 1.08,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              "Add your vehicle details and license so admin can review and approve your account.",
-              style: TextStyle(
-                color: Color(0xFF64748B),
-                fontSize: 15,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Full name',
-                        prefixIcon: Icon(Icons.person_outline_rounded),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: phoneController,
-                      keyboardType: TextInputType.phone,
-                      textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Phone number',
-                        prefixIcon: Icon(Icons.phone_outlined),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    DropdownButtonFormField<String>(
-                      initialValue: vehicleType,
-                      decoration: const InputDecoration(
-                        labelText: 'Vehicle type',
-                        prefixIcon: Icon(Icons.local_shipping_outlined),
-                      ),
-                      items: [
-                        const DropdownMenuItem(
-                          value: 'Truck',
-                          child: Text('Truck'),
-                        ),
-                        const DropdownMenuItem(
-                          value: 'Tipper',
-                          child: Text('Tipper'),
-                        ),
-                        const DropdownMenuItem(
-                          value: 'Petrol Tanker',
-                          child: Text('Petrol Tanker'),
-                        ),
-                        const DropdownMenuItem(
-                          value: 'Van',
-                          child: Text('Van'),
-                        ),
-                        const DropdownMenuItem(
-                          value: 'Pickup',
-                          child: Text('Pickup'),
-                        ),
-                        if (vehicleType == 'Mixer')
-                          const DropdownMenuItem(
-                            value: 'Mixer',
-                            child: Text('Mixer'),
-                          ),
-                      ],
-                      onChanged: (v) => setState(() => vehicleType = v!),
-                    ),
-                    const SizedBox(height: 14),
-                    TextField(
-                      controller: plateController,
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: const InputDecoration(
-                        labelText: 'Vehicle plate number',
-                        prefixIcon: Icon(Icons.confirmation_number_outlined),
-                      ),
-                    ),
-                  ],
+            if (widget.note != null) ...[
+              Text(widget.note!),
+              const SizedBox(height: 16),
+            ],
+            for (final field in widget.fields.entries)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: TextFormField(
+                  enabled: !saving,
+                  controller: controllers[field.key],
+                  keyboardType: switch (field.key) {
+                    'phone' => TextInputType.phone,
+                    'email' => TextInputType.emailAddress,
+                    _ => TextInputType.text,
+                  },
+                  decoration: InputDecoration(labelText: field.value.$1),
+                  validator: (value) =>
+                      value == null || value.trim().isEmpty ? 'Required' : null,
                 ),
               ),
+            if (error != null) Text(error!),
+            FilledButton(
+              onPressed: saving ? null : _save,
+              child: Text(saving ? 'Saving…' : widget.button),
             ),
-            const SizedBox(height: 20),
-            if (!approved)
-              Card(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: isUploadingLicense || approved
-                      ? null
-                      : () => uploadLicense(),
-                  child: Padding(
-                    padding: const EdgeInsets.all(18),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: licenseUploaded
-                                ? const Color(0xFFDCFCE7)
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: isUploadingLicense
-                              ? const Padding(
-                                  padding: EdgeInsets.all(13),
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.4,
-                                  ),
-                                )
-                              : Icon(
-                                  licenseUploaded
-                                      ? Icons.check_circle_rounded
-                                      : Icons.upload_file_outlined,
-                                  color: licenseUploaded
-                                      ? const Color(0xFF16A34A)
-                                      : const Color(0xFF0F766E),
-                                ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                isUploadingLicense
-                                    ? 'Uploading license'
-                                    : licenseUploaded
-                                    ? 'Replace driver license'
-                                    : 'Upload driver license',
-                                style: const TextStyle(
-                                  color: Color(0xFF0F172A),
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              const Text(
-                                'Required before admin approval.',
-                                style: TextStyle(color: Color(0xFF64748B)),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.chevron_right_rounded),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: isUploadingLicense || isSaving
-                  ? null
-                  : () => uploadLicense(vehicle: true),
-              icon: Icon(
-                vehiclePhotoUrl == null
-                    ? Icons.add_a_photo_outlined
-                    : Icons.check_circle_outline,
-              ),
-              label: Text(
-                vehiclePhotoUrl == null
-                    ? 'Upload vehicle photo'
-                    : 'Replace vehicle photo',
-              ),
-            ),
-            const SizedBox(height: 22),
-            ElevatedButton(
-              onPressed: isSaving || isUploadingLicense ? null : submit,
-              child: Text(
-                isSaving ? 'Submitting profile...' : 'Submit for Review',
-              ),
-            ),
-            const SizedBox(height: 10),
-            if (!widget.returnToProfile)
-              TextButton(
-                onPressed: isSaving ? null : skipOnboarding,
-                child: const Text("Skip for now"),
-              ),
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }

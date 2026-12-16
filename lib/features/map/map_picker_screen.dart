@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/services/app_notification_banner_service.dart';
@@ -288,7 +289,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
     final selected = await showModalBottomSheet<MapType>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (context) {
         return SafeArea(
           child: Padding(
@@ -300,7 +301,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                 const Text(
                   'Map Type',
                   style: TextStyle(
-                    color: Color(0xFF0F172A),
+                    color: EfataPalette.ink,
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
                   ),
@@ -359,7 +360,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         title: const Text('Pick location'),
-        backgroundColor: Colors.white.withValues(alpha: 0.92),
+        backgroundColor: EfataPalette.white.withValues(alpha: 0.92),
       ),
       body: Stack(
         children: [
@@ -409,7 +410,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Card(
-                  color: Colors.white,
+                  color: EfataPalette.white,
                   child: Padding(
                     padding: const EdgeInsets.all(12),
                     child: Row(
@@ -446,7 +447,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                 ),
                 if (searchSuggestions.isNotEmpty)
                   Card(
-                    color: Colors.white,
+                    color: EfataPalette.white,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 330),
                       child: ListView.builder(
@@ -472,7 +473,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
             bottom: 20,
             child: SafeArea(
               child: Card(
-                color: Colors.white,
+                color: EfataPalette.white,
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(
@@ -482,7 +483,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                       const Text(
                         'Selected location',
                         style: TextStyle(
-                          color: Color(0xFF64748B),
+                          color: EfataPalette.textSubtle,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -494,7 +495,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Color(0xFF0F172A),
+                          color: EfataPalette.ink,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -502,7 +503,7 @@ class _MapPickerScreenState extends State<MapPickerScreen> {
                         const SizedBox(height: 8),
                         Text(
                           locationMessage!,
-                          style: const TextStyle(color: Color(0xFFDC2626)),
+                          style: const TextStyle(color: EfataPalette.error),
                         ),
                       ],
                       const SizedBox(height: 12),
@@ -554,12 +555,12 @@ class _MapPickerButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isActive ? const Color(0xFF0F766E) : const Color(0xFF0F172A);
+    final color = isActive ? EfataPalette.brandAccent : EfataPalette.ink;
 
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: Colors.white,
+        color: EfataPalette.white,
         elevation: 3,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
@@ -599,7 +600,7 @@ class _PlaceSuggestionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
+      color: EfataPalette.transparent,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -614,14 +615,14 @@ class _PlaceSuggestionTile extends StatelessWidget {
                       suggestion.isRecent
                           ? Icons.history_rounded
                           : Icons.location_on_outlined,
-                      color: const Color(0xFF0F172A),
+                      color: EfataPalette.ink,
                     ),
                     if (suggestion.distanceLabel != null) ...[
                       const SizedBox(height: 2),
                       Text(
                         suggestion.distanceLabel!,
                         style: const TextStyle(
-                          color: Color(0xFF64748B),
+                          color: EfataPalette.textSubtle,
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
@@ -635,7 +636,7 @@ class _PlaceSuggestionTile extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: const BoxDecoration(
                     border: Border(
-                      bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                      bottom: BorderSide(color: EfataPalette.outline),
                     ),
                   ),
                   child: Padding(
@@ -648,7 +649,7 @@ class _PlaceSuggestionTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFF0F172A),
+                            color: EfataPalette.ink,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
@@ -658,7 +659,7 @@ class _PlaceSuggestionTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFF64748B),
+                            color: EfataPalette.textSubtle,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -693,12 +694,10 @@ class _MapTypeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isSelected
-        ? const Color(0xFF0F766E)
-        : const Color(0xFF334155);
+    final color = isSelected ? EfataPalette.brandAccent : EfataPalette.inkMuted;
 
     return Material(
-      color: isSelected ? const Color(0xFFEFFDF6) : Colors.transparent,
+      color: isSelected ? EfataPalette.mintSurface : EfataPalette.transparent,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -724,7 +723,7 @@ class _MapTypeTile extends StatelessWidget {
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        color: Color(0xFF64748B),
+                        color: EfataPalette.textSubtle,
                         fontSize: 12,
                       ),
                     ),
@@ -734,7 +733,7 @@ class _MapTypeTile extends StatelessWidget {
               if (isSelected)
                 const Icon(
                   Icons.check_circle_rounded,
-                  color: Color(0xFF16A34A),
+                  color: EfataPalette.success,
                 ),
             ],
           ),

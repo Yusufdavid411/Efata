@@ -32,3 +32,41 @@ The reference app is useful for deciding what belongs on the first screen. EFATA
 
 - Selfie checks are feasible, but a camera capture alone does not establish identity. Evaluate consent, private storage, retention, liveness and a manual review path before introducing them; do not block drivers automatically in the first pilot.
 - Introduce campaigns and referral rewards after the conditions, funding, fraud controls and payout handling are agreed. Show real progress and terms; avoid invented ratings, scores, offers or promised earnings.
+
+## Local taxi booking (new passenger focus)
+
+Build local rides as a distinct service from parcel delivery. The passenger
+home should start with Rides, Schedule ride, and Efata Executive; goods and
+intercity services stay in a separate group. Remove the EFATA title from the
+home header and keep support/settings as direct actions. Do not show delivery
+status on the ride-first home screen.
+
+The ride screen opens with the passenger's current location as pickup, keeps
+destination search and pickup/map edits on the same map page, and previews actual
+road geometry and route time, show standard and executive options with fares before
+selection, allow payment selection, schedule now or later, review, request, and
+follow driver matching and trip status. The fare is admin-configured per ride
+class (base + distance + time with a minimum), never a client-side hard-coded
+number. Admin assigns executive vehicles. A busy option shows its price and
+busy status but cannot be requested immediately. A dashboard Schedule action asks for service first, then date and time; Today is
+the default and a future same-day time is allowed. Keep the in-ride calendar
+control and show Today until a time is chosen. A ride/send switch takes the passenger
+to the matching service flow and never mixes ride and parcel actions.
+
+Ride matching reuses the location eligibility rule: approved driver, online,
+location fresh within 10 minutes, same state. Search starts within 35 km, then
+widens to 75 km and 150 km only when the nearer band has no eligible drivers;
+if those bands are empty, it searches the full state. Results are ordered by
+distance and must match the admin-assigned ride class. The helper is in `backend/lib/driver-matching.mjs` and is called by the
+authenticated `/api/ride-availability` endpoint; the mobile ride flow requests
+availability for Standard and Executive. Driver classes are stored separately
+and can be changed through the admin action API. Apply
+`20261215000100_driver_ride_class.sql` before enabling this endpoint. The current
+delivery order API must not be used to submit rides. Fare quotes, ride booking
+persistence, payment confirmation, cancellation and scheduled dispatch need
+separate API/data behavior before a production launch.
+
+
+Driver home also uses a map background without a “Driver Home” heading. Keep the
+online/offline action floating above the map. When offline, the driver's own
+map location can appear locally without sending it to the API.

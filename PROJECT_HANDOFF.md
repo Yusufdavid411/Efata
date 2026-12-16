@@ -20,9 +20,12 @@ details. Keep production status and device-test evidence distinct.
 
 ## What we are building
 
-EFATA coordinates local and intercity goods deliveries in Nigeria. In the UI the
-sender is a **Passenger**; `customer` is still the API/database role. Drivers
-deliver the goods; admins review drivers and manage delivery operations.
+EFATA is a passenger, driver, and transport platform for Nigeria. The current
+production foundation handles goods delivery; local ride-hailing and intercity
+transport are being built as separate service flows. In the UI the rider or sender
+is a **Passenger**; `customer` remains the API/database role. Drivers deliver goods
+and can be matched to rides only when they are approved, online, and eligible for
+the requested ride class. Admins review drivers and manage operations.
 
 | Area | In the code today | Not yet proven or not built |
 | --- | --- | --- |
@@ -30,6 +33,7 @@ deliver the goods; admins review drivers and manage delivery operations.
 | Passenger | Pickup/drop-off selection, vehicle selection, immediate and scheduled orders, optional parcel photo, tracking, chat, history, rebooking | Full delivery with two accounts on the redesign build |
 | Driver | Licence and vehicle photo for review, document replacement before approval, online/GPS gating, pickup preview, accept/withdraw before transit, start/complete, history and recorded earnings | Approval sync, job discovery, voice guidance, and completion persistence on the latest device build |
 | Payments | Cash and bank-transfer flows; recorded earnings are not a withdrawable balance | Card checkout and EFATA Balance are [design only](PAYMENTS_DESIGN.md) |
+| Local rides | Passenger dashboard and in-page map/location flow are being built as a separate taxi experience; authenticated nearby-to-statewide availability is implemented | Ride fares, booking persistence, scheduling lifecycle, payment collection, and dispatch are not yet production features; driver-class migration and staging verification remain pending |
 | Notifications | In-app/local Android chat alerts while running and best-effort review/approval emails | Remote push for a killed app is not implemented; mail delivery and no-replay behavior need device checks |
 
 ## What was actually verified
@@ -194,3 +198,311 @@ change. Record the date, functional commit or PR, tested environment/device,
 what passed, and what remains unverified. Do not copy private chat transcripts,
 credentials, or local machine inventory into Git. See the
 [release verification checklist](docs/auth_dashboard_upgrade.md) for deeper checks.
+
+## Driver vehicle inspection
+
+New approvals require a driver application and a passed physical inspection.
+Drivers add a VIN, vehicle details, document expiration dates, odometer, five
+vehicle photos and an acknowledgement in Vehicle inspection. VIN details are
+entered manually. The API stores each submitted set with a new revision and
+clears the earlier review when vehicle evidence changes. Existing approved
+drivers retain approval until vehicle evidence changes or they submit again.
+
+Apply `20261210000100_driver_inspection.sql` before accepting submissions.
+The existing admin drivers API returns `inspectionSubmission`,
+`inspectionRevision` and `inspectionReview`. An authorized admin records
+findings through `POST /api/admin-action` with action `driver-inspection`,
+the driver `targetId`, current `revision`, the boolean `checks` defined in
+`backend/lib/driver-inspection.mjs`, and a note. A failed inspection moves the
+application to rejected. A pass enables the existing approval action. The
+reviewer identity is taken from the authenticated session. The separate admin
+frontend groups driver details, licence, vehicle evidence, and staff checks
+in the Driver Applications drawer. The app displays the licence review result
+from staff. A NIN verification provider and its data-handling flow are pending. Verify on staging with a fresh
+driver application, a failed review/resubmission, and a passed review/approval
+before deploying the gate.
+
+December 10, 2026 local verification: all 20 backend tests passed. Targeted
+Dart analysis reported info-level diagnostics only. The inspection migration
+and approval flow still need a staging database and Android device check.
+
+## Passenger support
+
+Help & Support opens an in-app automated chat and lists answers for tracking,
+delivery issues, booking, cancellations, payments, account access, and safety.
+The first version uses built-in answers and keeps the conversation in memory.
+Order chat remains available from delivery details. Staff handoff, case
+tracking, and an online AI provider are pending. The six targeted support and
+passenger profile Flutter tests passed locally on December 10, 2026.
+
+### Staff support and Profile shortcuts
+
+Passenger Profile has direct support-chat and settings shortcuts alongside the
+existing entries. Help & Support adds delivery reports, My support requests,
+and Talk to Efata staff. Reports link a passenger-owned delivery to a request
+with an optional set of up to three private photos. Staff can reply and resolve
+requests from the Support tab in Efata Admin. Passengers read updates and reply
+in My support requests. The automated chat still answers from built-in help
+content and can open the staff request form.
+
+Apply `20261210000200_passenger_support.sql` before deploying `/api/support`
+and the Admin and mobile clients. The endpoints require a passenger or admin
+session. A local PostgreSQL and HTTP round trip verified private request
+ownership, photo attachment, retry deduplication, replies, and resolution.
+Seven targeted Flutter tests passed. The Admin production build and lint
+checks passed locally. Production rollout and a live staff response test
+are pending.
+
+## Interstate transport catalog and driver matching
+
+The passenger dashboard has service tiles and three bottom tabs. Delivery
+overview moved to Orders. The website's forest green `#124B40` is the default
+mobile accent. Driver availability moved into the dashboard header. Available
+delivery jobs use a fresh location, the same Nigerian state, and a 35 km radius,
+with the rule checked again when accepting a job.
+
+The first transport slice has separate passenger and cargo catalog screens,
+state and destination filtering, park markers, and staff forms for registering
+parks and publishing passenger schedules. Apply
+`20261210000300_transport_catalog.sql` before enabling it. Merchant sign-in,
+live seat inventory and payments, cargo quotes and operator conversations are
+pending. See [the interstate pilot design](docs/interstate-merchant-pilot.md).
+
+All 22 backend tests passed. A local PostgreSQL probe verified the matching
+rules and separate catalogs. The Admin build and lint passed. Flutter ran
+28 passing tests and reported a layout overflow in the Google sign-in screen.
+The transport UI and road routing still need an emulator walkthrough.
+
+Passenger and cargo catalog browsing works with checkout disabled without
+requiring the seat-hold migration. Only passenger listings fetch departures.
+The backend suite and isolated PostgreSQL catalog and seat-hold probes passed:
+staff registered synthetic passenger and cargo operators, passenger discovery
+returned the sample departure, and cargo discovery stayed separate. Admin
+browser and mobile emulator walkthroughs and production rollout remain pending.
+
+## Compact dashboards and passenger booking pilot
+
+Passenger service cards use neutral surfaces in three columns. Driver home
+keeps earnings and availability near the top, enlarges the online map, and
+groups current and nearby jobs below it. Departure review shows available
+seats and estimated totals for one seat, two seats, or the whole vehicle.
+
+Apply `20261211000100_transport_holds.sql` after the catalog migration.
+`EFATA_TRANSPORT_PILOT_HOLDS=1` is for the isolated pilot environment.
+Holds are temporary, have server-calculated totals, and do not collect payments
+or confirm tickets. The targeted Dart check reported no errors or warnings.
+A local PostgreSQL probe verified pricing, retries, capacity conflicts, expiry,
+and whole-vehicle holds. Hosted checkout and payment confirmation are pending.
+
+## Driver verification steps
+
+Driver Profile links to a single Driver verification screen with separate
+driver details, phone, email, vehicle inspection, NIN and face steps. Driver
+details can be saved independently and include a declared country and state or
+region. The declared operating region is visible in Admin. Live job matching
+still uses the driver's recent GPS position. Apply
+`20261211000200_driver_base.sql` before deploying writes for the operating
+region. Driver email changes use the existing Supabase confirmation-link flow.
+
+Vehicle inspection now saves the licence, plate, type, document dates,
+photos and vehicle details together. Ready for inspection sends the evidence to
+staff review. Motorcycles skip the cabin photo and cabin fields. Admin groups
+contact checks, identity evidence and vehicle inspection. SMS OTP, NINAuth and
+face-video verification remain pending provider integration. Profile has
+shortcuts to driver help articles and Settings.
+
+An isolated PostgreSQL check verified independent driver details, state
+normalization and the Admin readback. The motorcycle evidence test passed, and
+the Admin production build and lint passed. Production rollout and real inbox
+verification are pending.
+
+The driver-only production release was promoted on December 11, 2026 after
+applying the operating-country/region SQL in Supabase. The API health endpoint
+and Admin homepage responded successfully. The release was assembled from the
+previous production source plus the driver-specific changes, leaving unrelated
+local support, transport and matching changes out of the deployment. Both
+emulators and the refreshed Admin browser prompted for sign-in. A new
+authenticated emulator submission and live Admin readback are pending.
+
+The post-deployment Admin check showed Driver Details, Contact checks, Driver
+Identity with the existing licence attachment, Vehicle Inspection, and Staff
+Review in one record. The signed-in Pixel driver had an in-transit job and an
+existing pending record. No synthetic documents were submitted to that account.
+Vercel confirmed removal of the temporary automation bypass.
+
+## Merchant, cargo quote, and ticket test pilots (December 11)
+
+The live catalog remains separate; these changes are local and not deployed.
+Admin-issued one-time codes bind a confirmed Supabase email and identity to an
+active operator and park. The cargo flow lets a customer send load and route
+details and read the price a staff member submits. Payment is not part of a
+cargo quote. Apply merchant and cargo migrations only in an isolated pilot and
+set `EFATA_CARGO_QUOTES_PILOT=1` and `EFATA_MERCHANT_ACCESS_PILOT=1` there.
+Production is explicitly blocked. Admin development enables the invite form
+with `VITE_EFATA_MERCHANT_PILOT=1`; the separate portal is at `/merchant/`.
+Add the local Admin origin to `EFATA_ALLOWED_ORIGINS`. An operator needs a
+confirmed Efata email/password identity; the API issues a code but does not
+email it. A real company login with Supabase has not been exercised.
+
+Passenger tickets use a time-limited hold, hosted Paystack test checkout, and
+server-side verification before confirming seats. A matched successful payment
+after inventory has been released goes to reconciliation. Set
+`EFATA_TRANSPORT_PILOT_HOLDS=1`, `EFATA_TRANSPORT_PAYSTACK_TEST=1`,
+`EFATA_PAYSTACK_TEST_SECRET_KEY`, and an HTTPS
+`EFATA_TRANSPORT_PAYSTACK_CALLBACK_URL` only in the isolated pilot after applying
+the hold and payment migrations. The endpoint rejects live secret keys and
+production. No test or real Paystack account transaction, live email invite,
+refund, operator payout, or app-store rollout was performed.
+
+Local verification: 29 backend tests and three targeted Flutter widget tests
+passed. An isolated PostgreSQL/HTTP run verified cargo request deduplication,
+customer separation, and park-scoped price replies. Merchant invite/revocation
+and hosted checkout were exercised with fixtures; Admin lint and build passed.
+The proposed public sign-in hostname is `partners.efata.io`, not provisioned.
+
+
+## Passenger map and upcoming-trip dashboard (requested Dec 11)
+
+- On Interstate travel and cargo maps, with permission, show the passenger’s
+  location distinctly from registered nearby company/park pins. Keep manual
+  state browsing available when permission is off. The small map should open
+  full screen for easier exploration. Let the passenger pick a park, highlight
+  that exact terminal, and see a road route plus an estimated travel time from
+  their location. If the route provider cannot return a time, say so instead
+  of inventing one. Keep existing approximate discovery location handling.
+- Once a passenger has a confirmed scheduled booking, show an Upcoming trip
+  card automatically on the passenger dashboard. Show the company/park,
+  departure date and time, and a way to get directions to the booked park.
+  A selection, unpaid hold, or failed payment is not a confirmed booking.
+- The card opens a dedicated booking page. Put company announcements and
+  passenger–company communication here, restricted to that booking and
+  authorized participants. Keep the card active until the trip completes
+  or the booking expires; then remove it from the active dashboard. Keep
+  historical booking and communication records rather than deleting them.
+  Archive/notification policy and handling of cancellation can be confirmed
+  during the booking implementation. This workflow is separate from local
+  delivery updates, cargo quote replies, and admin staff support tickets.
+
+### Implementation and local verification
+
+The local passenger build has a full-screen map, permission-based blue
+location pin, selected terminal highlight, road preview and estimated drive
+time when routing responds. Passengers can still browse without permission
+and can open external Maps for directions. Road estimates are not guaranteed
+arrival times.
+
+In the isolated bookings pilot, the dashboard reads only provider-verified
+tickets owned by the signed-in passenger. Tap a trip to see the booked park,
+board/departure times in WAT, directions, company notices, and the thread.
+An authorized passenger company can mark its departure as departed or complete.
+Completed, cancelled, and expired trips go to Trip history without deleting
+the ticket or thread. An unstarted scheduled departure expires at its scheduled
+time; a marked departed trip stays active up to 48 hours past scheduled
+departure in this pilot. Closing a trip makes messages read-only.
+
+Set `EFATA_TRANSPORT_BOOKINGS_PILOT=1` and
+`EFATA_TRANSPORT_MESSAGES_PILOT=1` only on the isolated API, with migrations
+through `20261211000600_transport_booking_messages.sql` (after the earlier
+catalog, merchant, holds and payment migrations). Build the pilot app with
+`--dart-define=EFATA_TRANSPORT_BOOKINGS_PILOT=true` and its isolated API
+origin. The normal app keeps the booking widget hidden. The local API suite
+(36 tests), isolated PostgreSQL fixtures, and nine focused Flutter tests
+passed. No production flags or real bookings/payments were changed. A
+staging account and actual device route/walkthrough are still required
+before launch.
+
+### Passenger park map follow-up
+- Both map views use a red device pin and the same palette for the same ordered park list. Discovery requests foreground location on entry, retains manual state selection, and lets passengers select a park before expanding the map. Park selection shows directions status and a separate Details entry point.
+- Removed external Maps links for passenger discovery and booking details. Both maps display only genuine road geometry and estimated time when the existing Routes service returns results; otherwise show an in-app unavailable state, with retry on the full-screen map. The local preview has no separate Google Routes credential configured; map tiles and route/ETA are separate. Do not represent the estimate as verified until a Nigeria route succeeds with the authorized provider.
+
+### Customer dashboard service cards
+- Renamed Executive bus rental to Executive Bus Hire and hid “Coming soon” on the three placeholder tiles without enabling bookings. Service grid uses shared frosted backgrounds with green icons and labels, centered content, wider spacing, and subtle elevation. Tile sizes accommodate larger text; widget tests cover labels, callback availability, and narrow layouts.
+
+- Refined the glass cards: no shared gradient or shadow behind the grid, just a lighter, tighter shadow on each tile.
+
+- Removed every card fill and outline; glass is blur-only with independently clipped outer shadows and larger gaps.
+
+### Efata app background
+- Standardized app page backgrounds to pure white for passenger and driver, including splash and driver navigation chrome. The app stays light regardless of device dark mode; the green accents, status colors, map content, and transparent service cards remain.
+
+- Unreleased dashboard services now show the same temporary Coming soon banner as the assistant only when tapped; booking stays off.
+
+### Profile photo loading
+- Passenger and driver profiles use a neutral shimmer until a photo frame arrives, with a static neutral fallback for missing or failed images and reduced-motion support. Camera/gallery controls are unchanged.
+
+### Efata capitalization standard
+- Use title case for service names (Dispatch Ride, Send Goods, Schedule Pickup, Interstate Travel, Interstate Cargo) and all caps for main dashboard and order headings (SERVICES, YOUR ORDERS, ORDERS, DELIVERY OVERVIEW, CURRENT ORDERS, PREVIOUS ORDERS, and delivery section headings). Keep explanatory text and data unchanged.
+
+- Keep bottom passenger tabs in title case (Dashboard, Orders, Profile); all caps applies inside pages only. Section headings use 16 and the Orders page title uses 18 logical pixels.
+
+
+## Local ride-hailing UX (requested December 15)
+
+The passenger dashboard uses a current-location map background and starts with
+**Ready to go?**. Support/settings icons are removed from that dashboard. Service
+shortcuts use separate **Rides**, **Send**, and **Travel** sections; Dispatch Ride
+is first, and the near-square three-column tiles match the reference proportions.
+Delivery status belongs on Orders instead of the ride-first home screen.
+
+The taxi booking flow should keep its service context throughout: pickup and
+destination, a real road-route preview, Standard Ride and admin-assigned Efata
+Executive choices, fares visible before selection, payment method, now/schedule,
+review and confirmation, driver matching, and live trip status. Switching from
+Rides to Send goods must take the passenger into the goods flow rather than
+showing goods-specific Send/Receive choices inside ride selection. Pickup defaults to the passenger's current location. Destination search and map
+picking stay on the ride screen. A dashboard Schedule action asks for Dispatch
+Ride, Efata Executive, or Send Goods before date and time. Today is the default;
+a future time later the same day is valid. The ride screen keeps its calendar
+control and shows Today until the passenger selects another time.
+
+Ride fares are to be configured by Admin per ride class using a base fare,
+per-kilometre rate, per-minute rate, and minimum fare. Efata Executive vehicles
+are staff-assigned. Ride availability and dispatch must use the existing nearby
+matching rule: approved and online driver, location no older than 10 minutes,
+same state, and within 35 km of pickup. Busy classes remain visible with their
+fare but cannot be selected for immediate dispatch; scheduled trips may follow
+a separate assignment rule. The mobile dashboard grouping is being implemented;
+ride quotes, prices, dispatch, payment collection, and Admin configuration are
+still pending. Do not use the delivery order endpoint to create a taxi ride.
+
+
+## Local ride availability matching (December 16, 2026)
+
+`POST /api/ride-availability` authenticates the passenger and checks approved,
+online drivers with location updates no older than 10 minutes. It invokes
+`searchRideDrivers` and searches the pickup state in expanding bands: 35 km,
+75 km, 150 km, then statewide if earlier bands have no eligible driver. Results
+are limited to the first nonempty band and ordered by distance. Driver ride class
+is stored in `driver_profiles.ride_class`; Admin can assign `standard`,
+`executive`, or `unassigned` with the `driver-ride-class` admin action. The mobile
+ride screen requests availability for Standard and Executive and shows the
+search area with the count.
+
+Apply `20261215000100_driver_ride_class.sql` before deploying the API. Node syntax
+checks passed for the modified backend modules on December 16. Dart formatting
+could not run because `dart` is not on the current shell PATH. Tests, database
+migration, Flutter build, emulator walkthrough, and deployment were not run.
+The separate taxi fare quote and booking APIs remain pending.
+
+
+## Dashboard map and service scheduling update (December 16, 2026)
+
+The passenger dashboard map is the page background, centered on the device
+location when permission is granted. Its top begins with “Ready to go?”; the
+support/settings shortcuts are removed. Service tiles remain near-square and
+three columns wide on typical phone layouts, with Dispatch Ride first under
+Rides and separate Send and Travel sections. The dashboard Schedule action asks
+for Dispatch Ride, Efata Executive, or Send Goods, then asks for date and time.
+Today is preselected and later same-day times are accepted. Goods forms receive
+the chosen scheduled time.
+
+Ride booking shows the map behind its controls, preselects current pickup, and
+keeps pickup editing, destination search, map taps, and the route preview on the
+same screen. Its bottom schedule control uses a calendar icon and shows Today
+until a specific future date/time is selected. Driver home now uses a map as its
+background, with the online control floating over it and no “Driver Home” title.
+An offline driver's map location is device-local and is not sent to the API.
+
+These are source changes only. Dart/Flutter tooling is unavailable in the current
+shell; no Flutter formatting, analysis, tests, emulator run, or deployment was
+performed. Taxi fare quoting and booking API work remains pending.

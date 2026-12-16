@@ -1,7 +1,6 @@
 # EFATA
 
-EFATA is a goods-delivery app for passengers and drivers in Nigeria. This
-repository contains the Flutter app and its Node API.
+EFATA is a passenger, driver, and transport platform being expanded from goods delivery into local rides and intercity services. This repository contains the Flutter app and its Node API.
 
 ## Start here
 

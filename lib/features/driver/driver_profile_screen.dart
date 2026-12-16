@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/widgets/profile_photo.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:logistics_app/core/services/efata_api_client.dart';
 import 'package:logistics_app/core/models/efata_api_models.dart';
 import 'package:image_picker/image_picker.dart';
@@ -52,7 +54,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     _refreshing = true;
     try {
       final result = await EfataApiClient.instance.getMe();
-      if (mounted) setState(() => _profile = Future.value(result));
+      if (mounted)
+        setState(() {
+          _profile = Future.value(result);
+        });
     } catch (_) {
       // Keep the last successful view during a temporary connection failure.
     } finally {
@@ -66,11 +71,16 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     super.dispose();
   }
 
-  void _reload() => setState(() => _profile = EfataApiClient.instance.getMe());
+  void _reload() => setState(() {
+    _profile = EfataApiClient.instance.getMe();
+  });
 
   Future<void> _save(Map<String, String> values) async {
     final updated = await EfataApiClient.instance.updateProfile(values);
-    if (mounted) setState(() => _profile = Future.value(updated));
+    if (mounted)
+      setState(() {
+        _profile = Future.value(updated);
+      });
   }
 
   Future<void> uploadProfilePicture() async {
@@ -124,146 +134,44 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
     }
   }
 
-  Future<void> updateField({
-    required String field,
-    required String title,
-    required String currentValue,
-  }) async {
-    final controller = TextEditingController(
-      text:
-          currentValue == 'Not added' ||
-              currentValue == 'Driver profile not completed'
-          ? ''
-          : currentValue,
-    );
+  void _openSupport() => _openGuide('Driver Help', const [
+    (
+      'Delivery jobs',
+      'Open Jobs to see your active delivery or completed jobs. Include the delivery reference when contacting Efata.',
+    ),
+    (
+      'Driver verification',
+      'Open Driver verification from your profile to check the status of your documents and read any review notes.',
+    ),
+    (
+      'Earnings',
+      'Open Earnings on your profile to review your delivery totals.',
+    ),
+  ]);
 
-    await showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text("Update $title"),
-        content: TextField(
-          controller: controller,
-          decoration: InputDecoration(
-            labelText: title,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final value = controller.text.trim();
-
-              if (value.isEmpty) {
-                AppNotificationBannerService.error(
-                  'Field cannot be empty.',
-                  title: 'Missing detail',
-                );
-                return;
-              }
-
-              try {
-                await _save({field == 'fullName' ? 'name' : field: value});
-                if (!mounted) return;
-                AppNotificationBannerService.success(
-                  '$title updated successfully.',
-                  title: 'Profile updated',
-                );
-              } catch (e) {
-                if (!mounted) return;
-                AppNotificationBannerService.error(
-                  'Update failed: $e',
-                  title: 'Update failed',
-                );
-              }
-            },
-            child: const Text("Save"),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> updateVehicleType(String currentValue) async {
-    String selected = currentValue == 'Not added' ? 'Truck' : currentValue;
-
-    await showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text("Update Vehicle"),
-        content: StatefulBuilder(
-          builder: (context, setDialogState) {
-            return DropdownButtonFormField<String>(
-              initialValue: selected,
-              decoration: const InputDecoration(
-                labelText: "Vehicle Type",
-                border: OutlineInputBorder(),
-              ),
-              items: [
-                const DropdownMenuItem(value: 'Truck', child: Text('Truck')),
-                const DropdownMenuItem(value: 'Tipper', child: Text('Tipper')),
-                const DropdownMenuItem(
-                  value: 'Petrol Tanker',
-                  child: Text('Petrol Tanker'),
+  void _openGuide(String title, List<(String, String)> topics) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: Text(title)),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              for (final (heading, detail) in topics)
+                Card(
+                  child: ExpansionTile(
+                    title: Text(heading),
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(detail),
+                      ),
+                    ],
+                  ),
                 ),
-                const DropdownMenuItem(value: 'Van', child: Text('Van')),
-                const DropdownMenuItem(value: 'Pickup', child: Text('Pickup')),
-                if (currentValue == 'Mixer')
-                  const DropdownMenuItem(value: 'Mixer', child: Text('Mixer')),
-              ],
-              onChanged: (value) {
-                if (value != null) {
-                  setDialogState(() => selected = value);
-                }
-              },
-            );
-          },
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text("Cancel"),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              try {
-                await _save({'vehicleType': selected});
-                if (!mounted) return;
-                AppNotificationBannerService.success(
-                  'Vehicle updated successfully.',
-                  title: 'Profile updated',
-                );
-              } catch (e) {
-                if (!mounted) return;
-                AppNotificationBannerService.error(
-                  'Update failed: $e',
-                  title: 'Update failed',
-                );
-              }
-            },
-            child: const Text("Save"),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget tile({
-    required String title,
-    required String value,
-    required IconData icon,
-    required VoidCallback onEdit,
-  }) {
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: Text(value),
-      trailing: IconButton(
-        icon: const Icon(Icons.edit_outlined),
-        onPressed: onEdit,
       ),
     );
   }
@@ -271,7 +179,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
   Future<void> confirmLogout() async {
     final shouldLogout = await showModalBottomSheet<bool>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (sheetContext) => Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -285,13 +193,13 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
             const SizedBox(height: 8),
             const Text(
               'You will stop receiving delivery requests after logging out.',
-              style: TextStyle(color: Color(0xFF64748B), height: 1.35),
+              style: TextStyle(color: EfataPalette.textSubtle, height: 1.35),
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFDC2626),
-                foregroundColor: Colors.white,
+                backgroundColor: EfataPalette.error,
+                foregroundColor: EfataPalette.white,
               ),
               onPressed: () => Navigator.pop(sheetContext, true),
               icon: const Icon(Icons.logout_rounded),
@@ -343,9 +251,6 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
             data['fullName']?.toString() ??
             data['name']?.toString() ??
             'Driver profile not completed';
-        final phone = data['phone']?.toString() ?? 'Not added';
-        final vehicle = data['vehicleType']?.toString() ?? 'Not added';
-        final plate = data['plateNumber']?.toString() ?? 'Not added';
         final photoUrl = data['photoUrl']?.toString();
         final verificationStatus =
             data['verificationStatus']?.toString().toLowerCase() ??
@@ -359,103 +264,41 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
             : verificationStatus == 'pending'
             ? 'Awaiting Review'
             : 'Not Verified';
-        final statusMessage = isVerified
-            ? 'Admin has approved this driver account.'
-            : !profileCompleted
-            ? 'Complete your driver profile to start verification.'
-            : verificationStatus == 'pending'
-            ? 'Your documents were received. Allow 24 to 48 hours for review.'
-            : 'Driver approval is required before receiving jobs.';
         final statusColor = isVerified
-            ? const Color(0xFF16A34A)
+            ? EfataPalette.success
             : verificationStatus == 'pending'
-            ? const Color(0xFFD97706)
-            : const Color(0xFFDC2626);
+            ? EfataPalette.warning
+            : EfataPalette.error;
         final statusIcon = isVerified
             ? Icons.verified_rounded
             : verificationStatus == 'pending'
             ? Icons.pending_actions_rounded
             : Icons.error_outline_rounded;
 
-        Widget setupRequiredCard() {
-          return Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: statusColor.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Icon(statusIcon, color: statusColor),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              statusLabel,
-                              style: TextStyle(
-                                color: statusColor,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              statusMessage,
-                              style: const TextStyle(
-                                color: Color(0xFF64748B),
-                                height: 1.35,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  ElevatedButton.icon(
-                    onPressed: () =>
-                        Navigator.pushNamed(context, '/driverOnboarding'),
-                    icon: const Icon(Icons.assignment_turned_in_outlined),
-                    label: const Text('Continue Driver Setup'),
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Your editable driver profile will open after this setup is submitted.',
-                    style: TextStyle(color: Color(0xFF64748B), height: 1.35),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }
-
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                IconButton(
+                  tooltip: 'Help & Support',
+                  onPressed: _openSupport,
+                  icon: const Icon(Icons.support_agent_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Settings',
+                  onPressed: () => Navigator.pushNamed(context, '/settings'),
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+              ],
+            ),
             Center(
               child: Column(
                 children: [
                   Stack(
                     children: [
-                      CircleAvatar(
-                        radius: 42,
-                        backgroundImage: photoUrl != null
-                            ? NetworkImage(photoUrl)
-                            : null,
-                        child: photoUrl == null
-                            ? const Icon(Icons.person, size: 50)
-                            : null,
-                      ),
+                      ProfilePhoto(url: photoUrl),
                       Positioned(
                         right: 0,
                         bottom: 0,
@@ -469,13 +312,13 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                                     width: 22,
                                     height: 22,
                                     child: CircularProgressIndicator(
-                                      color: Colors.white,
+                                      color: EfataPalette.white,
                                       strokeWidth: 2,
                                     ),
                                   )
                                 : const Icon(
                                     Icons.camera_alt,
-                                    color: Colors.white,
+                                    color: EfataPalette.white,
                                   ),
                             onPressed: isUploading
                                 ? null
@@ -532,92 +375,23 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
             DriverEarningsSummary(key: widget.earningsKey),
             const SizedBox(height: 16),
 
-            if (!profileCompleted) ...[
-              setupRequiredCard(),
-              const SizedBox(height: 20),
-              Card(
-                child: Column(
-                  children: [
-                    ListTile(
-                      leading: const Icon(Icons.email_outlined),
-                      title: const Text("Email"),
-                      subtitle: Text(user.email),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-
-            if (profileCompleted)
-              Card(
-                child: Column(
-                  children: [
-                    tile(
-                      title: "Full Name",
-                      value: name,
-                      icon: Icons.person,
-                      onEdit: () => updateField(
-                        field: 'fullName',
-                        title: 'Full Name',
-                        currentValue: name,
-                      ),
-                    ),
-                    tile(
-                      title: "Phone",
-                      value: phone,
-                      icon: Icons.phone,
-                      onEdit: () => updateField(
-                        field: 'phone',
-                        title: 'Phone',
-                        currentValue: phone,
-                      ),
-                    ),
-                    ListTile(
-                      leading: const Icon(Icons.email_outlined),
-                      title: const Text("Email"),
-                      subtitle: Text(user.email),
-                    ),
-                    tile(
-                      title: "Vehicle",
-                      value: vehicle,
-                      icon: Icons.local_shipping,
-                      onEdit: () => updateVehicleType(vehicle),
-                    ),
-                    tile(
-                      title: "Plate Number",
-                      value: plate,
-                      icon: Icons.confirmation_number,
-                      onEdit: () => updateField(
-                        field: 'plateNumber',
-                        title: 'Plate Number',
-                        currentValue: plate,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 20),
-            if (profileCompleted)
-              OutlinedButton.icon(
-                onPressed: () async {
-                  await Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          const DriverOnboardingScreen(returnToProfile: true),
-                    ),
-                  );
-                  if (mounted) _reload();
-                },
-                icon: const Icon(Icons.description_outlined),
-                label: Text(
-                  isVerified
-                      ? 'Update vehicle photo'
-                      : 'Update review documents',
-                ),
-              ),
-            const SizedBox(height: 16),
             _ProfileActionCard(
               children: [
+                _ProfileActionTile(
+                  icon: Icons.assignment_ind_outlined,
+                  title: 'Driver verification',
+                  subtitle:
+                      'Driver details, contact checks and vehicle inspection',
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            const DriverOnboardingScreen(returnToProfile: true),
+                      ),
+                    );
+                    if (mounted) _reload();
+                  },
+                ),
                 _ProfileActionTile(
                   icon: Icons.work_history_outlined,
                   title: 'Job History',
@@ -636,13 +410,22 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                   icon: Icons.support_agent_outlined,
                   title: 'Help & Support',
                   subtitle: 'Get help with jobs, payouts, and verification',
-                  onTap: () => Navigator.pushNamed(context, '/settings'),
+                  onTap: _openSupport,
                 ),
                 _ProfileActionTile(
                   icon: Icons.verified_user_outlined,
                   title: 'Trust & Safety',
                   subtitle: 'Account protection and delivery support',
-                  onTap: () => Navigator.pushNamed(context, '/settings'),
+                  onTap: () => _openGuide('Trust & Safety', const [
+                    (
+                      'Protect your account',
+                      'Keep your sign-in codes private and report unexpected changes to Efata.',
+                    ),
+                    (
+                      'Report a safety issue',
+                      'Get to a safe place first. If you need urgent help, contact local emergency services. Use Driver Help to report the incident to Efata.',
+                    ),
+                  ]),
                 ),
               ],
             ),
@@ -694,7 +477,7 @@ class _ProfileActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListTile(
-      leading: Icon(icon, color: const Color(0xFF0F766E)),
+      leading: Icon(icon, color: EfataPalette.brandAccent),
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w900)),
       subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: const Icon(Icons.chevron_right_rounded),
@@ -711,7 +494,7 @@ class _LogoutTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFFFFF1F2),
+      color: EfataPalette.roseErrorSurface,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -720,7 +503,7 @@ class _LogoutTile extends StatelessWidget {
           padding: EdgeInsets.all(16),
           child: Row(
             children: [
-              Icon(Icons.logout_rounded, color: Color(0xFFDC2626)),
+              Icon(Icons.logout_rounded, color: EfataPalette.error),
               SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -729,19 +512,19 @@ class _LogoutTile extends StatelessWidget {
                     Text(
                       'Logout',
                       style: TextStyle(
-                        color: Color(0xFFB91C1C),
+                        color: EfataPalette.errorStrong,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
                     SizedBox(height: 3),
                     Text(
                       'Stop receiving jobs on this device',
-                      style: TextStyle(color: Color(0xFF64748B)),
+                      style: TextStyle(color: EfataPalette.textSubtle),
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, color: Color(0xFFDC2626)),
+              Icon(Icons.chevron_right_rounded, color: EfataPalette.error),
             ],
           ),
         ),

@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 
 import '../../../core/models/efata_api_models.dart';
 import '../../../core/services/efata_api_client.dart';
 import 'simple_order_form.dart';
 import 'widgets/active_delivery_section.dart';
+import 'widgets/customer_summary_card.dart';
 
 class OrderHistoryScreen extends StatelessWidget {
   const OrderHistoryScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const _ApiOrderHistoryContent();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('ORDERS', style: TextStyle(fontSize: 18)),
+      ),
+      body: const SafeArea(top: false, child: _ApiOrderHistoryContent()),
+    );
   }
 }
 
@@ -39,7 +46,9 @@ class _ApiOrderHistoryContentState extends State<_ApiOrderHistoryContent> {
 
   Future<void> _refresh() async {
     final next = EfataApiClient.instance.listAllOrders();
-    setState(() => _orders = next);
+    setState(() {
+      _orders = next;
+    });
     await next;
   }
 
@@ -62,8 +71,10 @@ class _ApiOrderHistoryContentState extends State<_ApiOrderHistoryContent> {
             onRefresh: _refresh,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
               children: const [
-                SizedBox(height: 180),
+                CustomerSummaryCard(orders: []),
+                SizedBox(height: 24),
                 Center(child: Text('No orders yet')),
               ],
             ),
@@ -80,8 +91,10 @@ class _ApiOrderHistoryContentState extends State<_ApiOrderHistoryContent> {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
+              CustomerSummaryCard(orders: orders),
+              const SizedBox(height: 18),
               if (currentOrders.isNotEmpty) ...[
-                const _SectionTitle(title: 'Current order'),
+                const _SectionTitle(title: 'CURRENT ORDERS'),
                 ...currentOrders.map(
                   (order) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -95,7 +108,7 @@ class _ApiOrderHistoryContentState extends State<_ApiOrderHistoryContent> {
                 const SizedBox(height: 8),
               ],
               if (previousOrders.isNotEmpty) ...[
-                const _SectionTitle(title: 'Previous orders'),
+                const _SectionTitle(title: 'PREVIOUS ORDERS'),
                 ...previousOrders.map(
                   (order) => Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -158,7 +171,7 @@ class _OrderHistoryError extends StatelessWidget {
           children: [
             const Icon(
               Icons.cloud_off_rounded,
-              color: Color(0xFFDC2626),
+              color: EfataPalette.error,
               size: 36,
             ),
             const SizedBox(height: 12),
@@ -191,8 +204,8 @@ class _SectionTitle extends StatelessWidget {
       child: Text(
         title,
         style: const TextStyle(
-          color: Color(0xFF0F172A),
-          fontSize: 18,
+          color: EfataPalette.ink,
+          fontSize: 16,
           fontWeight: FontWeight.w900,
         ),
       ),

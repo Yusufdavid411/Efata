@@ -1,5 +1,7 @@
+import com.android.build.api.dsl.ApplicationExtension
 import java.io.FileInputStream
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
@@ -30,7 +32,7 @@ configurations.configureEach {
     exclude(group = "com.google.android.gms", module = "play-services-maps")
 }
 
-android {
+extensions.configure<ApplicationExtension> {
     namespace = "com.efata.logistics"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
@@ -39,10 +41,6 @@ android {
         isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    kotlinOptions {
-        jvmTarget = JavaVersion.VERSION_17.toString()
     }
 
     defaultConfig {
@@ -58,11 +56,22 @@ android {
     }
 
     buildTypes {
-        release {
+        getByName("debug") {
+            localProperties.getProperty("GOOGLE_ROUTES_ANDROID_DEBUG_API_KEY")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { manifestPlaceholders["GOOGLE_ROUTES_API_KEY"] = it }
+        }
+        getByName("release") {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 

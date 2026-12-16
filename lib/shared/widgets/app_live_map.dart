@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
@@ -18,10 +19,13 @@ class AppLiveMap extends StatefulWidget {
     required this.dropoffPoint,
     required this.driverPoint,
     this.isDriverMap = false,
+    this.driverVehicleType,
     this.followDriver = false,
     this.activeTargetPoint,
     this.activeTargetLabel,
+    this.showPlannedRoute = true,
     this.showRouteStatus = true,
+    this.routeStatusNearTop = false,
     this.onVoiceNavigation,
     this.voiceNavigationActive = false,
   });
@@ -30,10 +34,13 @@ class AppLiveMap extends StatefulWidget {
   final LatLng dropoffPoint;
   final LatLng? driverPoint;
   final bool isDriverMap;
+  final String? driverVehicleType;
   final bool followDriver;
   final LatLng? activeTargetPoint;
   final String? activeTargetLabel;
+  final bool showPlannedRoute;
   final bool showRouteStatus;
+  final bool routeStatusNearTop;
   final VoidCallback? onVoiceNavigation;
   final bool voiceNavigationActive;
 
@@ -51,6 +58,7 @@ class _AppLiveMapState extends State<AppLiveMap> {
   String? activeRouteError;
   String? routeKey;
   String? activeRouteKey;
+  int _activeRequest = 0;
   LatLng? lastFollowedDriverPoint;
   LatLng? lastActiveRouteOrigin;
   LatLng? lastActiveRouteTarget;
@@ -59,26 +67,32 @@ class _AppLiveMapState extends State<AppLiveMap> {
   bool loadingRoute = false;
   bool loadingActiveRoute = false;
   bool locationChecked = false;
-  MapType mapType = MapType.hybrid;
-  BitmapDescriptor? pickupMarkerIcon;
-  BitmapDescriptor? dropoffMarkerIcon;
+  MapType mapType = MapType.normal;
+  BitmapDescriptor? driverMarkerIcon;
+  bool? mapsConfigured;
+
+  LatLng? get _driverPosition =>
+      widget.driverPoint ?? (widget.isDriverMap ? userPoint : null);
 
   @override
   void initState() {
     super.initState();
-    _loadMarkerIcons();
-    _loadCurrentLocation();
-    _loadRouteIfNeeded();
-    _loadActiveRouteIfNeeded(force: true);
+    _initializeMap();
   }
 
   @override
   void didUpdateWidget(covariant AppLiveMap oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (mapsConfigured != true) return;
+
+    if (oldWidget.driverVehicleType != widget.driverVehicleType) {
+      _loadDriverMarker();
+    }
 
     if (oldWidget.pickupPoint != widget.pickupPoint ||
         oldWidget.dropoffPoint != widget.dropoffPoint ||
-        oldWidget.activeTargetPoint != widget.activeTargetPoint) {
+        oldWidget.activeTargetPoint != widget.activeTargetPoint ||
+        oldWidget.showPlannedRoute != widget.showPlannedRoute) {
       _loadRouteIfNeeded();
       _loadActiveRouteIfNeeded(force: true);
       _fitRouteAfterFrame();
@@ -122,12 +136,22 @@ class _AppLiveMapState extends State<AppLiveMap> {
   }
 
   Future<void> _loadRouteIfNeeded() async {
+    if (!widget.showPlannedRoute) {
+      setState(() {
+        routeKey = null;
+        route = null;
+        routeError = null;
+        loadingRoute = false;
+      });
+      return;
+    }
     final nextKey = _routeKey(widget.pickupPoint, widget.dropoffPoint);
     if (nextKey == routeKey) return;
 
     routeKey = nextKey;
     setState(() {
       loadingRoute = true;
+      route = null;
       routeError = null;
     });
 
@@ -141,16 +165,14 @@ class _AppLiveMapState extends State<AppLiveMap> {
 
       setState(() {
         route = result;
-        routeError = result == null
-            ? 'Road route unavailable. Showing direct line.'
-            : null;
+        routeError = result == null ? 'Road route unavailable.' : null;
       });
     } catch (_) {
       if (!mounted || routeKey != nextKey) return;
 
       setState(() {
         route = null;
-        routeError = 'Road route unavailable. Showing direct line.';
+        routeError = 'Road route unavailable.';
       });
     } finally {
       if (mounted && routeKey == nextKey) {
@@ -160,10 +182,14 @@ class _AppLiveMapState extends State<AppLiveMap> {
   }
 
   void _scheduleActiveReroute() {
-    final origin = widget.driverPoint ?? userPoint;
+    final origin = _driverPosition;
     final target = widget.activeTargetPoint;
 
-    if (origin == null || target == null) return;
+    if (origin == null || target == null) {
+      rerouteDebounce?.cancel();
+      _loadActiveRouteIfNeeded();
+      return;
+    }
 
     final targetChanged =
         lastActiveRouteTarget == null ||
@@ -171,44 +197,54 @@ class _AppLiveMapState extends State<AppLiveMap> {
     final movedFarEnough =
         lastActiveRouteOrigin == null ||
         _distanceBetween(lastActiveRouteOrigin!, origin) >= 90;
-    final waitedLongEnough =
-        lastActiveRouteAt == null ||
-        DateTime.now().difference(lastActiveRouteAt!) >
-            const Duration(seconds: 25);
+    if (!targetChanged &&
+        (!movedFarEnough || (rerouteDebounce?.isActive ?? false)))
+      return;
 
-    if (!targetChanged && (!movedFarEnough || !waitedLongEnough)) return;
+    const debounce = Duration(milliseconds: 900);
+    const minimumInterval = Duration(seconds: 25);
+    final remaining = lastActiveRouteAt == null || targetChanged
+        ? Duration.zero
+        : minimumInterval - DateTime.now().difference(lastActiveRouteAt!);
 
     rerouteDebounce?.cancel();
-    rerouteDebounce = Timer(const Duration(milliseconds: 900), () {
+    rerouteDebounce = Timer(remaining > debounce ? remaining : debounce, () {
       _loadActiveRouteIfNeeded(force: targetChanged);
     });
   }
 
   Future<void> _loadActiveRouteIfNeeded({bool force = false}) async {
-    final origin = widget.driverPoint ?? userPoint;
+    final origin = _driverPosition;
     final target = widget.activeTargetPoint;
 
     if (origin == null || target == null) {
       if (!mounted) return;
+      _activeRequest++;
       setState(() {
         activeRoute = null;
         activeRouteError = null;
         activeRouteKey = null;
+        lastActiveRouteOrigin = null;
+        lastActiveRouteTarget = null;
+        loadingActiveRoute = false;
       });
       return;
     }
 
     final nextKey = _routeKey(origin, target, precision: 4);
     if (!force && nextKey == activeRouteKey) return;
+    final request = ++_activeRequest;
 
     activeRouteKey = nextKey;
     lastActiveRouteOrigin = origin;
+    final targetChanged = lastActiveRouteTarget != target;
     lastActiveRouteTarget = target;
     lastActiveRouteAt = DateTime.now();
 
     setState(() {
       loadingActiveRoute = true;
       activeRouteError = null;
+      if (targetChanged) activeRoute = null;
     });
 
     try {
@@ -218,23 +254,21 @@ class _AppLiveMapState extends State<AppLiveMap> {
         cachePrecision: 4,
       );
 
-      if (!mounted || activeRouteKey != nextKey) return;
+      if (!mounted || _activeRequest != request) return;
 
       setState(() {
         activeRoute = result;
-        activeRouteError = result == null
-            ? 'Road route unavailable. Showing direct line.'
-            : null;
+        activeRouteError = result == null ? 'Road route unavailable.' : null;
       });
     } catch (_) {
-      if (!mounted || activeRouteKey != nextKey) return;
+      if (!mounted || _activeRequest != request) return;
 
       setState(() {
         activeRoute = null;
-        activeRouteError = 'Road route unavailable. Showing direct line.';
+        activeRouteError = 'Road route unavailable.';
       });
     } finally {
-      if (mounted && activeRouteKey == nextKey) {
+      if (mounted && _activeRequest == request) {
         setState(() => loadingActiveRoute = false);
       }
     }
@@ -258,171 +292,85 @@ class _AppLiveMapState extends State<AppLiveMap> {
     );
   }
 
-  Future<void> _loadMarkerIcons() async {
-    final icons = await Future.wait([
-      _buildPickupMarkerIcon(),
-      _buildDropoffMarkerIcon(),
-    ]);
-
+  Future<void> _initializeMap() async {
+    final configured = await _hasMapsConfiguration();
     if (!mounted) return;
+    setState(() => mapsConfigured = configured);
+    if (!configured) return;
 
-    setState(() {
-      pickupMarkerIcon = icons[0];
-      dropoffMarkerIcon = icons[1];
-    });
+    _loadDriverMarker();
+    _loadCurrentLocation();
+    _loadRouteIfNeeded();
+    _loadActiveRouteIfNeeded(force: true);
   }
 
-  Future<BitmapDescriptor> _buildPickupMarkerIcon() async {
+  Future<bool> _hasMapsConfiguration() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return true;
+
+    const channel = MethodChannel('com.efata.app/config');
+    try {
+      return await channel.invokeMethod<bool>('hasGoogleMapsApiKey') ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  Future<void> _loadDriverMarker() async {
+    final vehicleType = widget.driverVehicleType;
+    final icon = switch (vehicleType?.trim().toLowerCase()) {
+      'car' || 'sedan' || 'suv' => Icons.directions_car_filled,
+      'motorcycle' || 'motorbike' || 'bike' || 'scooter' => Icons.two_wheeler,
+      'bicycle' || 'cycle' => Icons.directions_bike,
+      'truck' ||
+      'tipper' ||
+      'petrol tanker' ||
+      'van' ||
+      'pickup' ||
+      'mixer' => Icons.local_shipping,
+      _ => null,
+    };
+    if (icon == null) {
+      if (driverMarkerIcon != null) setState(() => driverMarkerIcon = null);
+      return;
+    }
+
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
-    const markerSize = Size(76, 78);
+    const center = Offset(48, 48);
+    canvas.drawCircle(center, 44, Paint()..color = EfataPalette.white);
+    canvas.drawCircle(center, 38, Paint()..color = EfataPalette.mapMarkerBlue);
 
-    final shadow = Paint()
-      ..color = Colors.black.withValues(alpha: 0.22)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
-    canvas.drawOval(const Rect.fromLTWH(17, 61, 42, 10), shadow);
-
-    final handlePaint = Paint()
-      ..color = const Color(0xFF064E3B)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 5
-      ..strokeCap = StrokeCap.round;
-    canvas.drawArc(
-      const Rect.fromLTWH(25, 10, 26, 28),
-      math.pi,
-      math.pi,
-      false,
-      handlePaint,
-    );
-
-    final bag = Path()
-      ..moveTo(20, 27)
-      ..quadraticBezierTo(20, 22, 25, 22)
-      ..lineTo(52, 22)
-      ..quadraticBezierTo(57, 22, 57, 27)
-      ..lineTo(62, 61)
-      ..quadraticBezierTo(63, 67, 57, 68)
-      ..lineTo(20, 68)
-      ..quadraticBezierTo(14, 67, 15, 61)
-      ..close();
-    canvas.drawPath(
-      bag.shift(const Offset(0, 3)),
-      Paint()..color = const Color(0xFF047857),
-    );
-    canvas.drawPath(
-      bag,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(18, 22),
-          const Offset(58, 68),
-          const [Color(0xFF6EE7B7), Color(0xFF0F766E)],
+    final glyph = TextPainter(
+      text: TextSpan(
+        text: String.fromCharCode(icon.codePoint),
+        style: TextStyle(
+          color: EfataPalette.white,
+          fontSize: 45,
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
         ),
-    );
-
-    final sideShade = Path()
-      ..moveTo(48, 23)
-      ..quadraticBezierTo(56, 24, 57, 29)
-      ..lineTo(62, 61)
-      ..quadraticBezierTo(62, 67, 56, 68)
-      ..lineTo(48, 68)
-      ..close();
-    canvas.drawPath(
-      sideShade,
-      Paint()..color = const Color(0xFF065F46).withValues(alpha: 0.28),
-    );
-
-    final creasePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.46)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(const Offset(25, 33), const Offset(52, 33), creasePaint);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(28, 43, 20, 11),
-        const Radius.circular(4),
       ),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.24)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6,
-    );
-    canvas.drawCircle(
-      const Offset(28, 28),
-      2,
-      Paint()..color = const Color(0xFFECFDF5),
-    );
-    canvas.drawCircle(
-      const Offset(49, 28),
-      2,
-      Paint()..color = const Color(0xFFECFDF5),
-    );
+      textDirection: TextDirection.ltr,
+    )..layout();
+    glyph.paint(canvas, center - Offset(glyph.width / 2, glyph.height / 2));
+    glyph.dispose();
 
-    return _bitmapFromRecorder(recorder, markerSize, 36);
-  }
-
-  Future<BitmapDescriptor> _buildDropoffMarkerIcon() async {
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    const markerSize = Size(76, 88);
-
-    final shadow = Paint()
-      ..color = Colors.black.withValues(alpha: 0.24)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9);
-    canvas.drawOval(const Rect.fromLTWH(24, 72, 30, 8), shadow);
-
-    final pin = Path()
-      ..moveTo(38, 76)
-      ..cubicTo(35, 67, 18, 53, 18, 34)
-      ..cubicTo(18, 21, 27, 11, 38, 11)
-      ..cubicTo(49, 11, 58, 21, 58, 34)
-      ..cubicTo(58, 53, 41, 67, 38, 76)
-      ..close();
-    canvas.drawPath(
-      pin,
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(24, 12),
-          const Offset(52, 70),
-          const [Color(0xFFFF6B6B), Color(0xFFDC2626)],
-        ),
-    );
-    canvas.drawPath(
-      pin,
-      Paint()
-        ..color = const Color(0xFF7F1D1D).withValues(alpha: 0.22)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    canvas.drawCircle(const Offset(38, 34), 12, Paint()..color = Colors.white);
-    canvas.drawCircle(
-      const Offset(38, 34),
-      6,
-      Paint()..color = const Color(0xFFEF4444),
-    );
-    canvas.drawCircle(
-      const Offset(32, 24),
-      4,
-      Paint()..color = Colors.white.withValues(alpha: 0.38),
-    );
-
-    return _bitmapFromRecorder(recorder, markerSize, 34);
-  }
-
-  Future<BitmapDescriptor> _bitmapFromRecorder(
-    ui.PictureRecorder recorder,
-    Size markerSize,
-    double width,
-  ) async {
     final picture = recorder.endRecording();
-    final image = await picture.toImage(
-      markerSize.width.toInt(),
-      markerSize.height.toInt(),
-    );
+    final image = await picture.toImage(96, 96);
     final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     picture.dispose();
-    return BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), width: width);
+    if (!mounted || vehicleType != widget.driverVehicleType || bytes == null) {
+      return;
+    }
+    setState(() {
+      driverMarkerIcon = BitmapDescriptor.bytes(
+        bytes.buffer.asUint8List(),
+        width: 38,
+      );
+    });
   }
 
   void _fitRouteAfterFrame() {
@@ -442,10 +390,8 @@ class _AppLiveMapState extends State<AppLiveMap> {
       if (userPoint != null) userPoint!,
     ];
 
-    final activePoints = activeRoute?.points ?? route?.points;
-    if (activePoints != null && activePoints.isNotEmpty) {
-      points.addAll(activePoints);
-    }
+    points.addAll(route?.points ?? const []);
+    points.addAll(activeRoute?.points ?? const []);
 
     final bounds = _boundsFor(points);
     await controller.animateCamera(CameraUpdate.newLatLngBounds(bounds, 64));
@@ -458,7 +404,7 @@ class _AppLiveMapState extends State<AppLiveMap> {
   Future<void> _followDriver({bool force = false}) async {
     if (!_mapController.isCompleted) return;
 
-    final target = widget.driverPoint ?? userPoint ?? widget.pickupPoint;
+    final target = _driverPosition ?? widget.pickupPoint;
     if (!force && lastFollowedDriverPoint == target) return;
 
     lastFollowedDriverPoint = target;
@@ -494,7 +440,7 @@ class _AppLiveMapState extends State<AppLiveMap> {
     final selected = await showModalBottomSheet<MapType>(
       context: context,
       showDragHandle: true,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (context) {
         return SafeArea(
           child: Padding(
@@ -506,7 +452,7 @@ class _AppLiveMapState extends State<AppLiveMap> {
                 const Text(
                   'Map Type',
                   style: TextStyle(
-                    color: Color(0xFF0F172A),
+                    color: EfataPalette.ink,
                     fontSize: 20,
                     fontWeight: FontWeight.w900,
                   ),
@@ -583,39 +529,49 @@ class _AppLiveMapState extends State<AppLiveMap> {
 
   @override
   Widget build(BuildContext context) {
-    final routePoints = route?.points.isNotEmpty == true
-        ? route!.points
-        : [widget.pickupPoint, widget.dropoffPoint];
-    final activeRoutePoints = activeRoute?.points.isNotEmpty == true
-        ? activeRoute!.points
-        : null;
-    final driverRouteStart = widget.driverPoint ?? userPoint;
-    final activeTargetPoint = widget.activeTargetPoint;
+    if (mapsConfigured != true) {
+      return ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        child: Align(
+          alignment: const Alignment(0, -0.35),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: mapsConfigured == null
+                ? const CircularProgressIndicator()
+                : const Text(
+                    'Map unavailable in this build. You can still view delivery updates.',
+                    textAlign: TextAlign.center,
+                  ),
+          ),
+        ),
+      );
+    }
+
+    final routePoints = route?.points;
+    final activeRoutePoints = activeRoute?.points;
     final markers = {
       Marker(
         markerId: const MarkerId('pickup'),
         position: widget.pickupPoint,
         infoWindow: const InfoWindow(title: 'Pickup'),
-        icon:
-            pickupMarkerIcon ??
-            BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
-        anchor: Offset(0.5, pickupMarkerIcon == null ? 1 : 0.91),
+        icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen),
       ),
       Marker(
         markerId: const MarkerId('dropoff'),
         position: widget.dropoffPoint,
         infoWindow: const InfoWindow(title: 'Drop-off'),
-        icon: dropoffMarkerIcon ?? BitmapDescriptor.defaultMarker,
-        anchor: Offset(0.5, dropoffMarkerIcon == null ? 1 : 0.86),
       ),
       if (!widget.isDriverMap && widget.driverPoint != null)
         Marker(
           markerId: const MarkerId('driver'),
           position: widget.driverPoint!,
           infoWindow: const InfoWindow(title: 'Driver'),
-          icon: BitmapDescriptor.defaultMarkerWithHue(
-            BitmapDescriptor.hueAzure,
-          ),
+          icon:
+              driverMarkerIcon ??
+              BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+          anchor: driverMarkerIcon == null
+              ? const Offset(0.5, 1)
+              : const Offset(0.5, 0.5),
         ),
     };
 
@@ -629,30 +585,21 @@ class _AppLiveMapState extends State<AppLiveMap> {
           mapType: mapType,
           markers: markers,
           polylines: {
-            Polyline(
-              polylineId: const PolylineId('delivery-route'),
-              points: routePoints,
-              width: activeRoutePoints == null ? 6 : 4,
-              color: route == null
-                  ? const Color(0xFF94A3B8)
-                  : const Color(0xFF0F766E),
-            ),
+            if (routePoints != null)
+              Polyline(
+                polylineId: const PolylineId('delivery-route'),
+                points: routePoints,
+                width: activeRoutePoints == null ? 6 : 4,
+                color: activeRoutePoints == null
+                    ? EfataPalette.brandAccent
+                    : EfataPalette.textSubtle,
+              ),
             if (activeRoutePoints != null)
               Polyline(
                 polylineId: const PolylineId('driver-active-road-route'),
                 points: activeRoutePoints,
                 width: 7,
-                color: const Color(0xFF2563EB),
-              ),
-            if (activeRoutePoints == null &&
-                driverRouteStart != null &&
-                activeTargetPoint != null)
-              Polyline(
-                polylineId: const PolylineId('driver-active-leg'),
-                points: [driverRouteStart, activeTargetPoint],
-                width: 5,
-                color: const Color(0xFF2563EB),
-                patterns: [PatternItem.dash(18), PatternItem.gap(10)],
+                color: EfataPalette.info,
               ),
           },
           myLocationButtonEnabled: false,
@@ -741,12 +688,19 @@ class _AppLiveMapState extends State<AppLiveMap> {
           Positioned(
             left: 12,
             right: 12,
-            bottom: 12,
+            top: widget.routeStatusNearTop ? 144 : null,
+            bottom: widget.routeStatusNearTop ? null : 12,
             child: _RouteStatusCard(
               route: route,
               activeRoute: activeRoute,
-              routeError: activeRouteError ?? routeError,
-              loadingRoute: loadingRoute || loadingActiveRoute,
+              routeError: widget.activeTargetPoint == null
+                  ? routeError
+                  : _driverPosition == null
+                  ? 'Waiting for the driver’s location.'
+                  : activeRouteError,
+              loadingRoute: widget.activeTargetPoint == null
+                  ? loadingRoute
+                  : loadingActiveRoute,
               locationChecked: locationChecked,
               activeTargetLabel: widget.activeTargetLabel,
               isFollowing: widget.followDriver,
@@ -774,12 +728,12 @@ class _MapControlButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isActive ? const Color(0xFF0F766E) : const Color(0xFF0F172A);
+    final color = isActive ? EfataPalette.brandAccent : EfataPalette.ink;
 
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: Colors.white,
+        color: EfataPalette.white,
         elevation: 2,
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
@@ -829,12 +783,10 @@ class _MapTypeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = isSelected
-        ? const Color(0xFF0F766E)
-        : const Color(0xFF334155);
+    final color = isSelected ? EfataPalette.brandAccent : EfataPalette.inkMuted;
 
     return Material(
-      color: isSelected ? const Color(0xFFEFFDF6) : Colors.transparent,
+      color: isSelected ? EfataPalette.mintSurface : EfataPalette.transparent,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -860,7 +812,7 @@ class _MapTypeTile extends StatelessWidget {
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        color: Color(0xFF64748B),
+                        color: EfataPalette.textSubtle,
                         fontSize: 12,
                       ),
                     ),
@@ -870,7 +822,7 @@ class _MapTypeTile extends StatelessWidget {
               if (isSelected)
                 const Icon(
                   Icons.check_circle_rounded,
-                  color: Color(0xFF16A34A),
+                  color: EfataPalette.success,
                 ),
             ],
           ),
@@ -910,16 +862,17 @@ class _RouteStatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final displayRoute = activeRoute ?? route;
+    final displayRoute = activeTargetLabel == null ? route : activeRoute;
     final routeMessage = displayRoute != null
         ? '${displayRoute.distanceKm.toStringAsFixed(1)} km, about ${_formatDuration(displayRoute.durationMinutes)}'
-        : routeError ?? 'Delivery route';
+        : routeError ??
+              (loadingRoute ? 'Finding road route…' : 'Delivery route');
     final message = activeTargetLabel == null
         ? routeMessage
         : '$activeTargetLabel, $routeMessage';
 
     return Card(
-      color: Colors.white,
+      color: EfataPalette.white,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
@@ -938,8 +891,8 @@ class _RouteStatusCard extends StatelessWidget {
                     ? Icons.route_outlined
                     : Icons.check_circle_outline_rounded,
                 color: isFollowing || displayRoute != null
-                    ? const Color(0xFF0F766E)
-                    : const Color(0xFF64748B),
+                    ? EfataPalette.brandAccent
+                    : EfataPalette.textSubtle,
               ),
             const SizedBox(width: 10),
             Expanded(
@@ -948,7 +901,7 @@ class _RouteStatusCard extends StatelessWidget {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  color: Color(0xFF0F172A),
+                  color: EfataPalette.ink,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -959,7 +912,7 @@ class _RouteStatusCard extends StatelessWidget {
                 child: Text(
                   'GPS...',
                   style: TextStyle(
-                    color: Color(0xFF64748B),
+                    color: EfataPalette.textSubtle,
                     fontWeight: FontWeight.w700,
                   ),
                 ),

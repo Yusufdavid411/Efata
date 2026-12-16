@@ -50,7 +50,8 @@ export function validateOrder(body) {
 }
 
 export function createOrdersHandler({
-  verify, listOrders, getOrder, createOrder, origins = allowedOrigins(),
+  verify, verifyBookingIdentity, listOrders, getOrder, createOrder, readTransport, writeTransport,
+  readTransportBookings, readBookingMessages, writeBookingMessage, changeBookingDepartureStatus, origins = allowedOrigins(),
 } = {}) {
   return async function orders(req, res) {
     if (handleOptions(req, res, ['GET', 'POST'], origins)) return;
@@ -63,14 +64,46 @@ export function createOrdersHandler({
       return sendJson(res, 503, { error: 'api_not_configured' });
     }
     try {
-      const identity = await authenticate(req, verify);
+      const params = new URL(req.url, 'http://localhost').searchParams;
+      const messages = params.get('transport') === 'booking-messages';
+      if (messages && !verifyBookingIdentity) return sendJson(res, 503, { error: 'api_not_configured' });
+      const identity = await authenticate(req, messages ? verifyBookingIdentity : verify);
       if (!identity?.uid) return sendJson(res, 401, { error: 'session_invalid' });
+      if (messages) {
+        if (!readBookingMessages || !writeBookingMessage) return sendJson(res, 503, { error: 'api_not_configured' });
+        if (req.method === 'POST') {
+          const body = await readJson(req, 4096);
+          if (body?.action === 'depart' || body?.action === 'complete') {
+            if (!changeBookingDepartureStatus) return sendJson(res, 503, { error: 'api_not_configured' });
+            return sendJson(res, 200, await changeBookingDepartureStatus(identity, body));
+          }
+          return sendJson(res, 201, await writeBookingMessage(identity, body));
+        }
+        return sendJson(res, 200, await readBookingMessages(identity, {
+          reference: params.get('reference'), parkId: params.get('parkId'),
+        }));
+      }
+      if (params.get('transport') === 'passenger' && params.get('bookings') === '1') {
+        if (req.method !== 'GET') {
+          res.setHeader('Allow', 'GET, OPTIONS');
+          return sendJson(res, 405, { error: 'method_not_allowed' });
+        }
+        if (!readTransportBookings) return sendJson(res, 503, { error: 'api_not_configured' });
+        return sendJson(res, 200, await readTransportBookings(identity.uid, params));
+      }
+      if (params.has('transport')) {
+        if (!readTransport || !writeTransport) return sendJson(res, 503, { error: 'api_not_configured' });
+        if (req.method === 'POST') {
+          const result = await writeTransport(identity.uid, await readJson(req, 4096));
+          return sendJson(res, 201, { result });
+        }
+        return sendJson(res, 200, await readTransport(identity.uid, params));
+      }
       if (req.method === 'POST') {
         const order = validateOrder(await readJson(req, 384 * 1024));
         if (!order) return sendJson(res, 400, { error: 'invalid_order' });
         return sendJson(res, 201, { order: await createOrder({ uid: identity.uid, order }) });
       }
-      const params = new URL(req.url, 'http://localhost').searchParams;
       const orderId = params.get('id');
       if (orderId != null) {
         if (!uuid.test(orderId)) return sendJson(res, 400, { error: 'invalid_order' });
@@ -100,7 +133,14 @@ export function createOrdersHandler({
 const runtime = createRuntime();
 export default createOrdersHandler(runtime ? {
   verify: runtime.verify,
+  verifyBookingIdentity: runtime.verifyRegistration,
+  readTransportBookings: runtime.repository.readTransportBookings,
+  readBookingMessages: runtime.repository.readBookingMessages,
+  writeBookingMessage: runtime.repository.writeBookingMessage,
+  changeBookingDepartureStatus: runtime.repository.changeBookingDepartureStatus,
   listOrders: runtime.repository.listOrders,
   getOrder: runtime.repository.getOrder,
   createOrder: runtime.repository.createOrder,
+  readTransport: runtime.repository.readTransport,
+  writeTransport: runtime.repository.writeTransport,
 } : undefined);

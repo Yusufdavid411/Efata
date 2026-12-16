@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:logistics_app/core/services/app_notification_banner_service.dart';
@@ -11,7 +12,6 @@ import 'package:logistics_app/core/services/location_service.dart';
 import '../../shared/widgets/app_bottom_navigation.dart';
 import 'driver_jobs_screen.dart';
 import 'driver_profile_screen.dart';
-import 'widgets/driver_status_toggle.dart';
 import 'widgets/available_jobs_section.dart';
 import 'widgets/driver_current_job_card.dart';
 import 'widgets/driver_earnings_summary.dart';
@@ -34,6 +34,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   Timer? _availabilityRefresh;
   int _availabilityRequest = 0;
   Position? _mapPosition;
+  bool _dashboardLocationGranted = false;
   GoogleMapController? _dashboardMap;
   bool _changingAvailability = false;
   final _profileEarningsKey = GlobalKey();
@@ -55,7 +56,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
   LatLng? get _driverPoint {
     final position = _mapPosition;
-    return isOnline && position != null
+    return position != null
         ? LatLng(position.latitude, position.longitude)
         : null;
   }
@@ -97,12 +98,13 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       final onlineChanged = isOnline != savedStatus;
       setState(() {
         isOnline = savedStatus;
-        if (!savedStatus) _mapPosition = null;
+        if (onlineChanged && !savedStatus) _mapPosition = null;
         verificationStatus = status;
         profileCompleted = account.profileCompleted;
         isLoadingAvailability = false;
       });
       if (onlineChanged) _syncOnlineLocationTracking(savedStatus);
+      if (!savedStatus && _mapPosition == null) unawaited(_loadDashboardLocation());
       if (justApproved) {
         AppNotificationBannerService.success(
           'You can now go online and receive jobs.',
@@ -117,6 +119,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         title: 'Status unavailable',
       );
     }
+  }
+
+  Future<void> _loadDashboardLocation() async {
+    final access = await LocationService.requestLocationAccess();
+    if (!mounted) return;
+    if (access != LocationAccessStatus.granted) return;
+    setState(() => _dashboardLocationGranted = true);
+    final position = await LocationService.getCurrentPosition();
+    if (!mounted || position == null || isOnline) return;
+    setState(() => _mapPosition = position);
+    _centerMap();
   }
 
   Future<void> handleStatusChange(bool value) async {
@@ -192,6 +205,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       });
       _centerMap();
       _syncOnlineLocationTracking(value);
+      if (!value) unawaited(_loadDashboardLocation());
       AppNotificationBannerService.success(
         value
             ? 'You are now receiving delivery requests.'
@@ -313,10 +327,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     if (approved) return const SizedBox.shrink();
 
     final color = approved
-        ? Colors.green
+        ? EfataPalette.successSwatch
         : status == 'pending'
-        ? Colors.orange
-        : Colors.red;
+        ? EfataPalette.warningSwatch
+        : EfataPalette.errorSwatch;
     final title = !profileCompleted
         ? 'Complete driver profile'
         : status == 'pending'
@@ -331,7 +345,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Material(
-        color: Colors.transparent,
+        color: EfataPalette.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: !profileCompleted
@@ -377,7 +391,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                       Text(
                         message,
                         style: const TextStyle(
-                          color: Color(0xFF475569),
+                          color: EfataPalette.textSecondary,
                           height: 1.35,
                         ),
                       ),
@@ -415,84 +429,79 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   Widget dashboardTab() {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final approved = verificationStatus == 'approved';
-    return RefreshIndicator(
-      onRefresh: _loadApiDriverAvailability,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-        children: [
-          if (isLoadingAvailability)
-            const LinearProgressIndicator()
-          else ...[
-            DriverStatusToggle(
-              isOnline: isOnline,
-              isLoading: _changingAvailability,
-              canGoOnline: approved,
-              onChanged: handleStatusChange,
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: GoogleMap(
+            initialCameraPosition: CameraPosition(
+              target: _driverPoint ?? const LatLng(9.08, 8.68),
+              zoom: _driverPoint == null ? 5.5 : 16,
             ),
-            verificationCard(),
-          ],
-          const SizedBox(height: 16),
-          DriverEarningsSummary(compact: true, onOpenDetails: _openEarnings),
-          const SizedBox(height: 16),
-          const DriverCurrentJobCard(),
-          if (isOnline)
-            SizedBox(
-              height: 176,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: GoogleMap(
-                      initialCameraPosition: CameraPosition(
-                        target: _driverPoint ?? const LatLng(9.08, 8.68),
-                        zoom: _driverPoint == null ? 5.5 : 16,
-                      ),
-                      onMapCreated: (map) {
-                        _dashboardMap = map;
-                        _centerMap();
-                      },
-                      myLocationEnabled: _driverPoint != null,
-                      myLocationButtonEnabled: false,
-                      zoomControlsEnabled: false,
-                    ),
-                  ),
-                  if (_driverPoint != null)
-                    Positioned(
-                      top: 8,
-                      right: 8,
-                      child: IconButton.filledTonal(
-                        tooltip: 'Center on my location',
-                        onPressed: _centerMap,
-                        icon: const Icon(Icons.my_location),
-                      ),
-                    ),
-                ],
-              ),
+            onMapCreated: (map) {
+              _dashboardMap = map;
+              _centerMap();
+            },
+            myLocationEnabled: _dashboardLocationGranted || isOnline,
+            myLocationButtonEnabled: false,
+            zoomControlsEnabled: false,
+            mapToolbarEnabled: false,
+          ),
+        ),
+        Positioned.fill(
+          child: RefreshIndicator(
+            onRefresh: _loadApiDriverAvailability,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(18, 76, 18, 24),
+              children: [
+                DriverEarningsSummary(compact: true, onOpenDetails: _openEarnings),
+                if (isLoadingAvailability) const LinearProgressIndicator(),
+                const SizedBox(height: 12),
+                verificationCard(),
+                const SizedBox(height: 12),
+                const DriverCurrentJobCard(),
+                const SizedBox(height: 12),
+                Text('Nearby jobs', style: theme.textTheme.titleLarge),
+                const SizedBox(height: 10),
+                if (!isLoadingAvailability)
+                  AvailableJobsSection(
+                    isOnline: isOnline,
+                    canGoOnline: verificationStatus == 'approved',
+                  )
+                else
+                  Text('Checking availability', style: TextStyle(color: colors.onSurfaceVariant)),
+              ],
             ),
-          const SizedBox(height: 18),
-          Text('Available jobs', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 10),
-          if (!isLoadingAvailability)
-            AvailableJobsSection(isOnline: isOnline, canGoOnline: approved)
-          else
-            Text(
-              'Checking availability',
-              style: TextStyle(color: colors.onSurfaceVariant),
-            ),
-        ],
-      ),
+          ),
+        ),
+        Positioned(
+          top: MediaQuery.of(context).padding.top + 8,
+          right: 16,
+          child: FilledButton.tonalIcon(
+            onPressed: isLoadingAvailability || _changingAvailability || (!isOnline && verificationStatus != 'approved')
+                ? null
+                : () => handleStatusChange(!isOnline),
+            icon: Icon(isOnline ? Icons.wifi : Icons.wifi_off),
+            label: Text(_changingAvailability ? 'Updating…' : isOnline ? 'Online' : 'Offline'),
+          ),
+        ),
+        Positioned(
+          top: MediaQuery.of(context).padding.top + 8,
+          left: 16,
+          child: IconButton.filledTonal(
+            tooltip: 'Center on my location',
+            onPressed: _centerMap,
+            icon: const Icon(Icons.my_location),
+          ),
+        ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: currentIndex == 0
-          ? AppBar(title: const Text('EFATA'), automaticallyImplyLeading: false)
-          : currentIndex == 1
+      appBar: currentIndex == 1
           ? AppBar(title: const Text('Jobs'), automaticallyImplyLeading: false)
           : null,
       bottomNavigationBar: AppBottomNavigation(

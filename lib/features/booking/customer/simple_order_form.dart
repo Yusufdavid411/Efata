@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import '../../../core/models/efata_api_models.dart';
 import '../../../shared/widgets/vehicle_illustration.dart';
 import 'package:geolocator/geolocator.dart';
@@ -20,12 +21,26 @@ class SimpleOrderForm extends StatefulWidget {
     super.key,
     this.embedded = false,
     this.scheduleOnOpen = false,
+    this.initialScheduledFor,
     this.previousOrder,
+    this.initialPickup,
+    this.initialPickupLat,
+    this.initialPickupLng,
+    this.initialDropoff,
+    this.initialDropoffLat,
+    this.initialDropoffLng,
   });
 
   final bool embedded;
   final bool scheduleOnOpen;
+  final DateTime? initialScheduledFor;
   final EfataOrder? previousOrder;
+  final String? initialPickup;
+  final double? initialPickupLat;
+  final double? initialPickupLng;
+  final String? initialDropoff;
+  final double? initialDropoffLat;
+  final double? initialDropoffLng;
 
   @override
   State<SimpleOrderForm> createState() => _SimpleOrderFormState();
@@ -109,6 +124,10 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
   void initState() {
     super.initState();
     final previous = widget.previousOrder;
+    if (widget.initialScheduledFor case final DateTime scheduled) {
+      scheduledPickupAt = scheduled;
+      scheduleLabel = '${_dayLabel(scheduled)}, ${_formatTimeOfDay(TimeOfDay.fromDateTime(scheduled))}';
+    }
     if (previous != null) {
       pickupController.text = previous.pickup;
       dropoffController.text = previous.dropoff;
@@ -121,6 +140,19 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
         vehicleType = previous.vehicleType;
       }
       calculateDistanceAndPrice();
+    } else {
+      pickupController.text = widget.initialPickup ?? '';
+      dropoffController.text = widget.initialDropoff ?? '';
+      pickupLat = widget.initialPickupLat;
+      pickupLng = widget.initialPickupLng;
+      dropoffLat = widget.initialDropoffLat;
+      dropoffLng = widget.initialDropoffLng;
+      if (pickupLat != null &&
+          pickupLng != null &&
+          dropoffLat != null &&
+          dropoffLng != null) {
+        calculateDistanceAndPrice();
+      }
     }
     loadRecentPlaces();
     if (widget.scheduleOnOpen) {
@@ -495,7 +527,7 @@ class _SimpleOrderFormState extends State<SimpleOrderForm> {
     final result = await showModalBottomSheet<_PickupSchedule>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: EfataPalette.white,
       builder: (_) => _SchedulePickupSheet(
         initialDate: scheduledPickupAt,
         pickupLabel: pickupController.text.trim(),
@@ -827,7 +859,7 @@ class _RouteDots extends StatelessWidget {
             width: 10,
             height: 10,
             decoration: const BoxDecoration(
-              color: Color(0xFF94A3B8),
+              color: EfataPalette.muted,
               shape: BoxShape.circle,
             ),
           ),
@@ -835,13 +867,13 @@ class _RouteDots extends StatelessWidget {
             child: Container(
               width: 2,
               margin: const EdgeInsets.symmetric(vertical: 4),
-              color: const Color(0xFFCBD5E1),
+              color: EfataPalette.outlineStrong,
             ),
           ),
           Container(
             width: 10,
             height: 10,
-            decoration: const BoxDecoration(color: Colors.black),
+            decoration: const BoxDecoration(color: EfataPalette.black),
           ),
         ],
       ),
@@ -876,7 +908,7 @@ class _SearchField extends StatelessWidget {
       decoration: InputDecoration(
         hintText: hint,
         filled: true,
-        fillColor: const Color(0xFFF1F5F9),
+        fillColor: EfataPalette.surfaceMuted,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 13,
@@ -884,7 +916,7 @@ class _SearchField extends StatelessWidget {
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
         focusedBorder: const OutlineInputBorder(
-          borderSide: BorderSide(color: Color(0xFF0F766E), width: 1.5),
+          borderSide: BorderSide(color: EfataPalette.brandAccent, width: 1.5),
         ),
         suffixIcon: Row(
           mainAxisSize: MainAxisSize.min,
@@ -892,7 +924,7 @@ class _SearchField extends StatelessWidget {
             if (selected)
               const Icon(
                 Icons.check_circle_rounded,
-                color: Color(0xFF16A34A),
+                color: EfataPalette.success,
                 size: 19,
               ),
             if (onClear != null)
@@ -905,7 +937,7 @@ class _SearchField extends StatelessWidget {
         ),
       ),
       style: const TextStyle(
-        color: Color(0xFF0F172A),
+        color: EfataPalette.ink,
         fontSize: 16,
         fontWeight: FontWeight.w700,
       ),
@@ -922,7 +954,7 @@ class _PlaceSuggestionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
+      color: EfataPalette.transparent,
       child: InkWell(
         onTap: onTap,
         child: Padding(
@@ -937,14 +969,14 @@ class _PlaceSuggestionTile extends StatelessWidget {
                       suggestion.isRecent
                           ? Icons.history_rounded
                           : Icons.location_on_outlined,
-                      color: Colors.black,
+                      color: EfataPalette.black,
                     ),
                     if (suggestion.distanceLabel != null) ...[
                       const SizedBox(height: 3),
                       Text(
                         suggestion.distanceLabel!,
                         style: const TextStyle(
-                          color: Color(0xFF64748B),
+                          color: EfataPalette.textSubtle,
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                         ),
@@ -957,7 +989,7 @@ class _PlaceSuggestionTile extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: const BoxDecoration(
                     border: Border(
-                      bottom: BorderSide(color: Color(0xFFE2E8F0)),
+                      bottom: BorderSide(color: EfataPalette.outline),
                     ),
                   ),
                   child: Padding(
@@ -970,7 +1002,7 @@ class _PlaceSuggestionTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFF0F172A),
+                            color: EfataPalette.ink,
                             fontSize: 16,
                             fontWeight: FontWeight.w900,
                           ),
@@ -981,7 +1013,7 @@ class _PlaceSuggestionTile extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            color: Color(0xFF64748B),
+                            color: EfataPalette.textSubtle,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -1017,13 +1049,13 @@ class _SearchActionTile extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(vertical: 4),
       leading: CircleAvatar(
         radius: 24,
-        backgroundColor: const Color(0xFFF1F5F9),
-        child: Icon(icon, color: Colors.black),
+        backgroundColor: EfataPalette.surfaceMuted,
+        child: Icon(icon, color: EfataPalette.black),
       ),
       title: Text(
         title,
         style: const TextStyle(
-          color: Color(0xFF0F172A),
+          color: EfataPalette.ink,
           fontWeight: FontWeight.w900,
         ),
       ),
@@ -1059,7 +1091,7 @@ class _ShipmentDetailsSection extends StatelessWidget {
             const Text(
               'Delivery details',
               style: TextStyle(
-                color: Color(0xFF0F172A),
+                color: EfataPalette.ink,
                 fontSize: 18,
                 fontWeight: FontWeight.w900,
               ),
@@ -1149,12 +1181,10 @@ class _EstimateCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: hasEstimate ? const Color(0xFFEFFDF6) : Colors.white,
+        color: hasEstimate ? EfataPalette.mintSurface : EfataPalette.white,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: hasEstimate
-              ? const Color(0xFFBBF7D0)
-              : const Color(0xFFE2E8F0),
+          color: hasEstimate ? EfataPalette.greenLight : EfataPalette.outline,
         ),
       ),
       child: Column(
@@ -1197,7 +1227,7 @@ class _SummaryRow extends StatelessWidget {
         Text(
           label,
           style: const TextStyle(
-            color: Color(0xFF64748B),
+            color: EfataPalette.textSubtle,
             fontWeight: FontWeight.w700,
           ),
         ),
@@ -1207,7 +1237,7 @@ class _SummaryRow extends StatelessWidget {
             value,
             textAlign: TextAlign.right,
             style: TextStyle(
-              color: const Color(0xFF0F172A),
+              color: EfataPalette.ink,
               fontSize: isStrong ? 18 : 14,
               fontWeight: isStrong ? FontWeight.w900 : FontWeight.w700,
             ),
@@ -1278,9 +1308,9 @@ class _SchedulePickupSheetState extends State<_SchedulePickupSheet> {
                   ),
                   const SizedBox(width: 8),
                   const Text(
-                    'Schedule pickup',
+                    'Schedule Pickup',
                     style: TextStyle(
-                      color: Color(0xFF0F172A),
+                      color: EfataPalette.ink,
                       fontSize: 20,
                       fontWeight: FontWeight.w900,
                     ),
@@ -1293,13 +1323,13 @@ class _SchedulePickupSheetState extends State<_SchedulePickupSheet> {
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: widget.hasExactPickup
-                      ? const Color(0xFFEFFDF6)
-                      : const Color(0xFFFFFBEB),
+                      ? EfataPalette.mintSurface
+                      : EfataPalette.warningSurface,
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: widget.hasExactPickup
-                        ? const Color(0xFFA7F3D0)
-                        : const Color(0xFFFDE68A),
+                        ? EfataPalette.mint
+                        : EfataPalette.warningContainer,
                   ),
                 ),
                 child: Row(
@@ -1310,8 +1340,8 @@ class _SchedulePickupSheetState extends State<_SchedulePickupSheet> {
                           ? Icons.check_circle_rounded
                           : Icons.info_outline_rounded,
                       color: widget.hasExactPickup
-                          ? const Color(0xFF0F766E)
-                          : const Color(0xFFD97706),
+                          ? EfataPalette.brandAccent
+                          : EfataPalette.warning,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1321,7 +1351,7 @@ class _SchedulePickupSheetState extends State<_SchedulePickupSheet> {
                           const Text(
                             'Exact pickup location',
                             style: TextStyle(
-                              color: Color(0xFF0F172A),
+                              color: EfataPalette.ink,
                               fontWeight: FontWeight.w900,
                             ),
                           ),
@@ -1333,7 +1363,7 @@ class _SchedulePickupSheetState extends State<_SchedulePickupSheet> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Color(0xFF475569),
+                              color: EfataPalette.textSecondary,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -1372,7 +1402,7 @@ class _SchedulePickupSheetState extends State<_SchedulePickupSheet> {
                 child: ListView.separated(
                   itemCount: _timeSlots.length,
                   separatorBuilder: (context, index) =>
-                      const Divider(height: 1, color: Color(0xFFE2E8F0)),
+                      const Divider(height: 1, color: EfataPalette.outline),
                   itemBuilder: (context, index) {
                     final slot = _timeSlots[index];
                     final selected = customTime == null && slot == selectedSlot;
@@ -1382,7 +1412,7 @@ class _SchedulePickupSheetState extends State<_SchedulePickupSheet> {
                       title: Text(
                         slot,
                         style: const TextStyle(
-                          color: Colors.black,
+                          color: EfataPalette.black,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -1393,8 +1423,8 @@ class _SchedulePickupSheetState extends State<_SchedulePickupSheet> {
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: selected
-                                ? Colors.black
-                                : const Color(0xFF64748B),
+                                ? EfataPalette.black
+                                : EfataPalette.textSubtle,
                             width: selected ? 7 : 2,
                           ),
                         ),
@@ -1422,8 +1452,8 @@ class _SchedulePickupSheetState extends State<_SchedulePickupSheet> {
               const SizedBox(height: 10),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.black,
-                  foregroundColor: Colors.white,
+                  backgroundColor: EfataPalette.black,
+                  foregroundColor: EfataPalette.white,
                 ),
                 onPressed: () {
                   final dateTime = customTime == null
@@ -1531,10 +1561,10 @@ class _DayChoice extends StatelessWidget {
         width: 160,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: EfataPalette.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: selected ? Colors.black : const Color(0xFFE2E8F0),
+            color: selected ? EfataPalette.black : EfataPalette.outline,
             width: selected ? 2 : 1,
           ),
         ),
@@ -1545,12 +1575,12 @@ class _DayChoice extends StatelessWidget {
             Text(
               label,
               style: const TextStyle(
-                color: Colors.black,
+                color: EfataPalette.black,
                 fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 4),
-            Text(date, style: const TextStyle(color: Color(0xFF64748B))),
+            Text(date, style: const TextStyle(color: EfataPalette.textSubtle)),
           ],
         ),
       ),

@@ -37,8 +37,7 @@ class MyApp extends StatelessWidget {
           navigatorKey: AppNotificationBannerService.navigatorKey,
           debugShowCheckedModeBanner: false,
           theme: EfataTheme.build(Brightness.light),
-          darkTheme: EfataTheme.build(Brightness.dark),
-          themeMode: appSettingsController.themeMode,
+          themeMode: ThemeMode.light,
           initialRoute: '/',
           onGenerateRoute: (settings) {
             final uri = Uri.tryParse(settings.name ?? '');

@@ -3,12 +3,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logistics_app/features/auth/role_selection_screen.dart';
 import 'package:logistics_app/features/driver/widgets/driver_status_toggle.dart';
 import 'package:logistics_app/shared/theme/efata_theme.dart';
+import 'package:logistics_app/shared/widgets/ai_floating_button.dart';
 
 void main() {
   Widget screen(Widget child) => MaterialApp(
     theme: EfataTheme.build(Brightness.light),
     home: Scaffold(body: child),
   );
+
+  testWidgets('Assistant stays reachable on a compact dashboard', (
+    tester,
+  ) async {
+    const size = Size(280, 420);
+    await tester.binding.setSurfaceSize(size);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      screen(const Stack(children: [AIFloatingButton()])),
+    );
+
+    final button = find.byTooltip('Efata assistant');
+    final fab = tester.widget<FloatingActionButton>(
+      find.byType(FloatingActionButton),
+    );
+    expect(find.byIcon(Icons.smart_toy_rounded), findsOneWidget);
+    expect(
+      fab.backgroundColor,
+      EfataTheme.build(Brightness.light).colorScheme.primary,
+    );
+    expect((Offset.zero & size).contains(tester.getCenter(button)), isTrue);
+
+    await tester.drag(button, const Offset(-400, -500));
+    await tester.pumpAndSettle();
+    expect((Offset.zero & size).contains(tester.getCenter(button)), isTrue);
+  });
 
   testWidgets('Driver availability remains actionable on narrow screens', (
     tester,

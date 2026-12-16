@@ -54,6 +54,96 @@ class EfataAccount {
   );
 }
 
+class EfataRideOption {
+  const EfataRideOption({
+    required this.rideClass,
+    required this.name,
+    required this.fare,
+    required this.nearbyDrivers,
+    required this.seats,
+    this.search = 'none',
+    this.searchRadiusKm,
+  });
+
+  final String rideClass;
+  final String name;
+  final double fare;
+  final int nearbyDrivers;
+  final int seats;
+  final String search;
+  final int? searchRadiusKm;
+
+  EfataRideOption copyWith({int? nearbyDrivers, String? search, int? searchRadiusKm}) =>
+      EfataRideOption(
+        rideClass: rideClass, name: name, fare: fare,
+        nearbyDrivers: nearbyDrivers ?? this.nearbyDrivers, seats: seats,
+        search: search ?? this.search,
+        searchRadiusKm: searchRadiusKm ?? this.searchRadiusKm,
+      );
+
+  String get availabilityLabel {
+    if (nearbyDrivers == 0) return 'Busy · no eligible drivers in your state';
+    if (search == 'statewide') return '$nearbyDrivers available across your state';
+    return '$nearbyDrivers available within ${searchRadiusKm ?? 35} km';
+  }
+
+  bool get isBusy => nearbyDrivers == 0;
+
+  factory EfataRideOption.fromJson(Map<String, dynamic> json) =>
+      EfataRideOption(
+        rideClass: json['rideClass']?.toString() ?? '',
+        name: json['name']?.toString() ?? '',
+        fare: _doubleValue(json['fare']) ?? 0,
+        nearbyDrivers: _intValue(json['nearbyDrivers']) ?? 0,
+        seats: _intValue(json['seats']) ?? 4,
+        search: json['search']?.toString() ?? 'none',
+        searchRadiusKm: _intValue(json['searchRadiusKm']),
+      );
+}
+
+class EfataRideAvailability {
+  const EfataRideAvailability({
+    required this.search,
+    required this.driverCount,
+    this.radiusKm,
+  });
+
+  final String search;
+  final int driverCount;
+  final int? radiusKm;
+
+  factory EfataRideAvailability.fromJson(Map<String, dynamic> json) =>
+      EfataRideAvailability(
+        search: json['search']?.toString() ?? 'none',
+        driverCount: _intValue(json['driverCount']) ?? 0,
+        radiusKm: _intValue(json['radiusKm']),
+      );
+}
+
+class EfataRideQuote {
+  const EfataRideQuote({
+    required this.id,
+    required this.distanceMeters,
+    required this.durationSeconds,
+    required this.options,
+  });
+
+  final String id;
+  final int distanceMeters;
+  final int durationSeconds;
+  final List<EfataRideOption> options;
+
+  factory EfataRideQuote.fromJson(Map<String, dynamic> json) => EfataRideQuote(
+    id: json['id']?.toString() ?? '',
+    distanceMeters: _intValue(json['distanceMeters']) ?? 0,
+    durationSeconds: _intValue(json['durationSeconds']) ?? 0,
+    options: (json['options'] as List? ?? const [])
+        .whereType<Map>()
+        .map((item) => EfataRideOption.fromJson(item.cast<String, dynamic>()))
+        .toList(growable: false),
+  );
+}
+
 class EfataOrder {
   const EfataOrder({
     required this.id,
