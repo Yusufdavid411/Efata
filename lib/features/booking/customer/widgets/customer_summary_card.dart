@@ -41,7 +41,7 @@ class CustomerSummaryCard extends StatelessWidget {
     }
     final theme = Theme.of(context).textTheme;
     return Material(
-      color: EfataPalette.brandAccent,
+      color: const Color(0xFFF1F5F4),
       borderRadius: BorderRadius.circular(24),
       clipBehavior: Clip.antiAlias,
       child: Padding(
@@ -56,7 +56,7 @@ class CustomerSummaryCard extends StatelessWidget {
                     'DELIVERY OVERVIEW',
                     style: theme.titleLarge?.copyWith(
                       fontSize: 16,
-                      color: Colors.white,
+                      color: EfataPalette.ink,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -66,11 +66,9 @@ class CustomerSummaryCard extends StatelessWidget {
                     onPressed: () => onFilter?.call(null),
                     child: const Text(
                       'Show all',
-                      style: TextStyle(color: Colors.white),
+                      style: TextStyle(color: EfataPalette.ink),
                     ),
-                  )
-                else
-                  const Icon(Icons.insights_rounded, color: Colors.white70),
+                  ),
               ],
             ),
             const SizedBox(height: 16),
@@ -81,7 +79,7 @@ class CustomerSummaryCard extends StatelessWidget {
                   if (counts.values.every((n) => n == 0))
                     const Expanded(
                       child: ColoredBox(
-                        color: Colors.white24,
+                        color: EfataPalette.outline,
                         child: SizedBox(height: 6),
                       ),
                     ),
@@ -124,7 +122,7 @@ class CustomerSummaryCard extends StatelessWidget {
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(14),
                                 color: filter == g
-                                    ? Colors.white.withValues(alpha: .16)
+                                    ? EfataPalette.brandBorder
                                     : Colors.transparent,
                               ),
                               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -139,14 +137,14 @@ class CustomerSummaryCard extends StatelessWidget {
                                   Text(
                                     '${counts[g]}',
                                     style: theme.headlineSmall?.copyWith(
-                                      color: g.color,
+                                      color: EfataPalette.ink,
                                       fontWeight: FontWeight.w900,
                                     ),
                                   ),
                                   Text(
                                     g.label,
                                     style: theme.labelMedium?.copyWith(
-                                      color: Colors.white,
+                                      color: EfataPalette.ink,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
