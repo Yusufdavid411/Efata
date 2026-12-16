@@ -47,6 +47,7 @@ export function createCoreRepository({ url, ca }) {
         a.display_name as "displayName", a.phone, a.photo_url as "photoUrl",
         a.email_verified as "emailVerified", a.profile_completed as "profileCompleted",
         a.account_status as "accountStatus",
+        to_jsonb(a)->'preferences' as preferences,
         case when cp.account_id is null then null else jsonb_build_object(
           'defaultPickupAddress', cp.default_pickup_address,
           'defaultPickupLat', cp.default_pickup_lat,
@@ -550,6 +551,16 @@ export function createCoreRepository({ url, ca }) {
     listMessages, sendMessage, markMessagesRead,
     setDriverAvailability, updateDriverLocation, getDriverLocation,
     listAdminResource, performAdminAction,
+    async updatePreferences(uid, patch) {
+      const result = await pool.query(`
+        update efata.accounts set preferences = preferences || $2::jsonb
+        where supabase_auth_id = $1 and account_status = 'active'
+          and role in ('customer', 'driver')
+        returning preferences
+      `, [uid, JSON.stringify(patch)]);
+      if (!result.rowCount) throw new ApiError(403, 'account_unavailable');
+      return result.rows[0].preferences;
+    },
     async updateProfile(uid, data) {
       const client = await pool.connect();
       try {
