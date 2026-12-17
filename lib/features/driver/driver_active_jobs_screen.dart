@@ -127,7 +127,7 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    "Confirm that the goods have been delivered to the customer.",
+                    "Confirm that the goods have been delivered to the passenger.",
                   ),
                   const SizedBox(height: 12),
                   CheckboxListTile(

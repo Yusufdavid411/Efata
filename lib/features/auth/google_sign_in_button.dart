@@ -1,3 +1,4 @@
+import '../../core/config/brand_terms.dart';
 import '../../shared/widgets/location_welcome.dart';
 import 'package:logistics_app/core/controllers/app_settings_controller.dart';
 import 'package:flutter/material.dart';
@@ -88,7 +89,7 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
                     ),
                     ListTile(
                       leading: const Icon(Icons.inventory_2_outlined),
-                      title: const Text('Passenger'),
+                      title: Text(BrandTerms.passenger),
                       subtitle: const Text('Send and track goods'),
                       onTap: () => Navigator.pop(sheet, 'customer'),
                     ),

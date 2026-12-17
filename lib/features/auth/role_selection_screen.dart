@@ -1,3 +1,4 @@
+import '../../core/config/brand_terms.dart';
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_corners.dart';
 
@@ -28,7 +29,7 @@ class RoleSelectionScreen extends StatelessWidget {
                 const SizedBox(height: 32),
                 _RoleCard(
                   icon: Icons.inventory_2_outlined,
-                  title: 'Passenger',
+                  title: BrandTerms.passenger,
                   subtitle: 'Book transport and track your deliveries.',
                   onTap: () => Navigator.push(
                     context,

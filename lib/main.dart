@@ -1,3 +1,4 @@
+import 'core/config/brand_terms.dart';
 import 'package:flutter/material.dart';
 import 'package:logistics_app/features/booking/customer/customer_home_screen.dart';
 import 'package:logistics_app/features/booking/customer/customer_onboarding_screen.dart';
@@ -22,6 +23,7 @@ void main() async {
   await VoiceNavigationControlService.stopStaleGuidanceOnFreshLaunch();
   await appSettingsController.loadSettings();
   await ChatNotificationService.instance.initialize();
+  await BrandTerms.load();
   runApp(const MyApp());
 }
 

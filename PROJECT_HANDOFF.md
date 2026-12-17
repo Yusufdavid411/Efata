@@ -848,3 +848,24 @@ Final refinement checks: all 66 Flutter tests passed, whole-app analysis had
 no errors or warnings (existing informational diagnostics remain), and the
 Android ARM64 debug APK built successfully. Phone unavailable to ADB/mDNS.
 This update changes only mobile UI/interaction and needs no backend deployment.
+
+Follow-up: Marked the floating Efata assistant as dashboard overlay content so
+its taps and drag gestures remain captured above the movable map. The latest
+mobile update was installed on both emulators. Physical phone is currently
+absent from ADB/mDNS; requested its current wireless debugging endpoint.
+
+## Online stationary-driver investigation
+Added a 45-second foreground GPS refresh for approved online drivers because a movement-only stream can leave stationary drivers stale after ten minutes. It requires a fresh device position and does not renew cached coordinates. Exact live account exclusion remains unverified. Background availability remains separate.
+
+## Retained licence when editing verification
+The inspection form retains its saved licence and omits unchanged licence evidence from edits. It explicitly identifies an already submitted licence and shows only the actual missing requirements instead of a generic message asking for the licence again. Approved profiles also display the licence badge. Backend already retains omitted licence fields with COALESCE; live-account reproduction and deployment remain unverified.
+
+## Inspection independence and approved-record locks
+Vehicle submission now checks stored/replacement vehicle documents independently of name/phone completion. Account profile completeness remains separate. Approved vehicle evidence changes are rejected by the API with vehicle_inspection_locked; Admin must reopen verification first. The mobile form locks approved vehicle fields and directs change requests to support, retains submitted licence evidence, adds example placeholders and an owner full-name label, and maps actual API failures instead of blaming contact details for every failure. This supersedes the earlier approved-edit regression: returned/incomplete inspections remain editable, approved inspections are locked. Verified licence replacement in the UI also directs to support.
+Validation: 8 Flutter dashboard preference/inspection tests, 6 inspection policy tests, and 14 matching/core API tests passed. Live account cause, backend deployment and device installation of this change are not yet verified.
+
+## Inspection release and emulator matching setup (December 17)
+Backend release fed4ceb was pushed to production master from an isolated checkout; GitHub's Vercel check reports deployment complete and api.efata.io/api/live responds healthy. All 33 release-backend tests passed. The app debug APK built and installed/launched successfully on both emulators and the connected phone, retaining app data. The refreshed app includes stationary-driver foreground GPS refresh. Both emulators were at Android's default California GPS location, outside the Nigeria state matching area. Emulator GPS is being set to nearby Abuja positions for the test; phone GPS is unchanged. Both emulators showed sign-in screens after restart; live driver account category/approval and booking still require authenticated testing.
+
+## Shared Passenger display terminology
+Public naming is served by api/live?config=brand and read by the website, Admin and mobile role selection (with offline Passenger defaults). Internal customer role IDs/routes remain compatible; user-facing Customer copy is replaced with Passenger. App startup loads labels with a two-second timeout. Admin work consolidates driver verification under Users rather than duplicating the navigation. Mobile changes need a new build to reach installed devices.
