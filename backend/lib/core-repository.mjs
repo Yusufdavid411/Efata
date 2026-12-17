@@ -1,3 +1,4 @@
+import {createNotificationRepository} from './notification-repository.mjs';
 import { createTransportCatalog } from './transport-catalog.mjs';
 import { canMatchPickup, driverMatchLocation, matchRadiusKm, nigeriaState, nigeriaStateList, postgresStatePolygons, searchRideDrivers } from './driver-matching.mjs';
 import { createRideBooking } from './ride-booking.mjs';
@@ -659,7 +660,10 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
         values ($1,$2,$3,$4,$5::jsonb)
       `, [actor.id, action, targetType, targetId, JSON.stringify(metadata)]);
       await client.query('commit');
-      await sendDriverReviewEmail(approvalEmail, 'approved');
+      if (action === 'driver-status' || (action === 'driver-inspection' && !metadata.passed)) {
+        const recipient = await pool.query('select email from efata.accounts where id=$1',[targetId]);
+        await sendDriverReviewEmail(recipient.rows[0]?.email, action === 'driver-status' ? status : 'rejected',note);
+      } else if (approvalEmail) { await sendDriverReviewEmail(approvalEmail, 'approved'); }
       return result.rows[0];
     } catch (error) {
       await client.query('rollback');
@@ -673,6 +677,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
     ...createTransportCatalog({ pool, account, ApiError }),
     ...createRideBooking({pool, account, requireAdmin, findRideDrivers, ApiError}),
     findRideDrivers,
+    ...createNotificationRepository({pool,account,ApiError}),
     getMe: account, bootstrapAccount, listOrders, getOrder, createOrder, transitionOrder,
     listMessages, sendMessage, markMessagesRead,
     setDriverAvailability, updateDriverLocation, getDriverLocation,

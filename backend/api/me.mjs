@@ -2,7 +2,7 @@ import { parseDriverInspection } from '../lib/driver-inspection.mjs';
 import { allowedOrigins, authenticate, bearerToken, handleOptions, prepareApi, readJson, sendJson } from '../lib/api-http.mjs';
 import { createRuntime } from '../lib/runtime.mjs';
 
-export function createMeHandler({ verify, getMe, updatePreferences, updateProfile, requestEmailChange, syncCustomerEmail, isEmailAvailable, origins = allowedOrigins() } = {}) {
+export function createMeHandler({ verify, getMe, readNotifications, markNotificationsRead, updatePreferences, updateProfile, requestEmailChange, syncCustomerEmail, isEmailAvailable, origins = allowedOrigins() } = {}) {
   return async function me(req, res) {
     if (handleOptions(req, res, ['GET', 'PATCH'], origins)) return;
     if (!prepareApi(req, res, origins)) return sendJson(res, 403, { error: 'origin_not_allowed' });
@@ -14,8 +14,16 @@ export function createMeHandler({ verify, getMe, updatePreferences, updateProfil
     try {
       const identity = await authenticate(req, verify);
       if (!identity?.uid) return sendJson(res, 401, { error: 'session_invalid' });
+      if (req.method === 'GET' && new URL(req.url,'http://localhost').searchParams.get('notifications')==='1') {
+        if(!readNotifications)return sendJson(res,503,{error:'api_not_configured'});
+        return sendJson(res,200,await readNotifications(identity.uid));
+      }
       if (req.method === 'PATCH') {
         const body = await readJson(req, 16 * 1024);
+        if (Object.hasOwn(body??{},'notificationsReadBefore')) {
+          if(!markNotificationsRead || Object.keys(body).length!==1)return sendJson(res,400,{error:'invalid_request'});
+          return sendJson(res,200,await markNotificationsRead(identity.uid,body.notificationsReadBefore));
+        }
         if (Object.hasOwn(body ?? {}, 'preferences')) {
           const values = body.preferences;
           if (Object.keys(body).length !== 1 || !values || typeof values !== 'object' ||
@@ -79,6 +87,8 @@ const runtime = createRuntime();
 export default createMeHandler(runtime ? {
   verify: runtime.verify,
   getMe: runtime.repository.getMe,
+  readNotifications: runtime.repository.readNotifications,
+  markNotificationsRead: runtime.repository.markNotificationsRead,
   updatePreferences: runtime.repository.updatePreferences,
   updateProfile: runtime.repository.updateProfile,
   requestEmailChange: runtime.requestEmailChange,
