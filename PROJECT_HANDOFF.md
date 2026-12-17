@@ -404,3 +404,13 @@ window settings. APK install and final device checks are recorded separately.
 ## Inspection submission and approved vehicle protection
 Inspection saving checks existing/replacement vehicle documents independently of name/phone profile completion. Missing contact details still affect account profile completeness, but do not block saving vehicle evidence. Approved vehicle evidence changes return vehicle_inspection_locked; Admin must reopen verification before edits. Omitted licence fields retain the existing licence.
 Validation: all 33 production-backend tests passed. Production deployment and live account diagnosis are checked separately. No schema migration required.
+
+## Website contact inbox
+
+Apply the passenger support migration if it is missing, then apply `20261217000300_website_support.sql` before deploying the support endpoint.
+Set the server-only `EFATA_WEBSITE_CONTACT_SECRET` on the API project to key
+rate-limit sender hashes. Website inquiries appear under Admin Support with the sender's name
+and email. Existing customer tickets still require a signed-in account. Reply to website visitors via their email address. The release passed 34 locally
+run backend tests. Both web builds and lint passed. Both migrations were applied in production through the Supabase SQL editor after
+explicit authorization. The production form and inbox still require an end-to-end
+check after rollout.

@@ -1,3 +1,4 @@
+import support from '../lib/support-handler.mjs';
 import {
   allowedOrigins, authenticate, handleOptions, prepareApi, sendJson,
 } from '../lib/api-http.mjs';
@@ -39,7 +40,15 @@ export function createAdminDataHandler({
 }
 
 const runtime = createRuntime();
-export default createAdminDataHandler(runtime ? {
+const adminData = createAdminDataHandler(runtime ? {
   verify: runtime.verify,
   listAdminResource: runtime.repository.listAdminResource,
 } : undefined);
+
+export default function handler(req, res) {
+  const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/api/support' || url.searchParams.get('endpoint') === 'support') {
+    return support(req, res);
+  }
+  return adminData(req, res);
+}

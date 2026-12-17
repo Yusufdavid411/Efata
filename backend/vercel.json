@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/support",
+      "destination": "/api/admin-data?endpoint=support"
+    },
+    {
       "source": "/api/ride-availability",
       "destination": "/api/ride-booking?endpoint=availability"
     },

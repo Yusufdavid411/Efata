@@ -17,7 +17,7 @@ createServer((req, res) => {
   if (path === '/') return live(req, res);
   if (path === '/api/account-bootstrap' || path === '/api/auth') return accountBootstrap(req, res);
   if (path === '/api/admin-action') return adminAction(req, res);
-  if (path === '/api/admin-data') return adminData(req, res);
+  if (path === '/api/admin-data' || path === '/api/support') return adminData(req, res);
   if (path === '/api/health') return health(req, res);
   if (path === '/api/live') return live(req, res);
   if (path === '/api/driver-availability') return driverAvailability(req, res);

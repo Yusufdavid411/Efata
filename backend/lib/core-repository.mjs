@@ -1,3 +1,4 @@
+import { createSupportRepository } from './support-repository.mjs';
 import {createNotificationRepository} from './notification-repository.mjs';
 import { createTransportCatalog } from './transport-catalog.mjs';
 import { canMatchPickup, driverMatchLocation, matchRadiusKm, nigeriaState, nigeriaStateList, postgresStatePolygons, searchRideDrivers } from './driver-matching.mjs';
@@ -681,6 +682,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
     ...createTransportCatalog({ pool, account, ApiError }),
     ...createRideBooking({pool, account, requireAdmin, findRideDrivers, ApiError}),
     findRideDrivers,
+    ...createSupportRepository({ pool, account, ApiError }),
     ...createNotificationRepository({pool,account,ApiError}),
     getMe: account, bootstrapAccount, listOrders, getOrder, createOrder, transitionOrder,
     listMessages, sendMessage, markMessagesRead,
