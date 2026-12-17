@@ -69,6 +69,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/auth/google-logo.png
+    - assets/brand/efata-logo.png
+    - assets/data/country_states.json
+    - assets/data/country_names.json
 
   # To add assets to your application, add an assets section, like this:
   # assets:

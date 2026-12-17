@@ -65,7 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
         'invalid_credentials' => 'Incorrect email or password.',
         'email_not_confirmed' => 'Confirm your email before signing in.',
         'account_unavailable' =>
-          'This account cannot sign in. Tap Get sign-in help below to contact Efata.',
+          'This account cannot sign in. Tap the support icon at the top to contact Efata.',
         _ => 'EFATA sign-in is unavailable for this account.',
       }, title: 'Login failed');
     } catch (e) {
@@ -88,6 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF8FAF7),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -99,11 +100,26 @@ class _LoginScreenState extends State<LoginScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        tooltip: 'Support',
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => LoginSupportScreen(
+                              email: emailController.text.trim(),
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.support_agent_outlined),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     const AuthHeading(
-                      title: 'Sign in',
+                      title: 'Welcome back',
                       centered: true,
                       subtitle:
-                          'Book deliveries, track trips, and manage your EFATA account.',
+                          'Your rides, deliveries and travels. All in one place.',
                     ),
                     const SizedBox(height: 24),
                     GoogleSignInButton(
@@ -129,6 +145,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           children: [
                             TextField(
                               controller: emailController,
+                              autofillHints: const [AutofillHints.username],
                               keyboardType: TextInputType.emailAddress,
                               textInputAction: TextInputAction.next,
                               decoration: const InputDecoration(
@@ -139,6 +156,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 16),
                             TextField(
                               controller: passwordController,
+                              autofillHints: const [AutofillHints.password],
+                              textInputAction: TextInputAction.done,
+                              onSubmitted: (_) => loginUser(),
                               obscureText: obscurePassword,
                               decoration: InputDecoration(
                                 labelText: 'Password',
@@ -177,18 +197,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => LoginSupportScreen(
-                            email: emailController.text.trim(),
-                          ),
-                        ),
-                      ),
-                      icon: const Icon(Icons.support_agent_outlined),
-                      label: const Text('Get sign-in help'),
-                    ),
-                    const SizedBox(height: 18),
                     Center(
                       child: TextButton(
                         onPressed: isLoading

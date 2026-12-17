@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:logistics_app/shared/theme/efata_corners.dart';
+import '../../shared/widgets/brand_logo.dart';
 
 class AuthHeading extends StatelessWidget {
   const AuthHeading({
@@ -22,28 +22,7 @@ class AuthHeading extends StatelessWidget {
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: centered
-              ? MainAxisAlignment.center
-              : MainAxisAlignment.start,
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colors.primary,
-                borderRadius: EfataCorners.control,
-              ),
-              child: Icon(
-                Icons.local_shipping_outlined,
-                size: 21,
-                color: colors.onPrimary,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text('EFATA', style: theme.textTheme.titleMedium),
-          ],
-        ),
+        const BrandLogo(width: 180),
         const SizedBox(height: 24),
         Text(
           title,

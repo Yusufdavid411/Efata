@@ -1,6 +1,7 @@
 import 'dart:convert';
-
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
@@ -9,6 +10,17 @@ import '../../core/services/efata_api_client.dart';
 import 'driver_home_screen.dart';
 import 'widgets/verified_badge.dart';
 import 'vehicle_inspection_screen.dart';
+
+Map<String, List<String>>? _countryStates;
+Future<Map<String, List<String>>> _readCountryStates() async {
+  if (_countryStates != null) return _countryStates!;
+  final data =
+      jsonDecode(await rootBundle.loadString('assets/data/country_states.json'))
+          as Map<String, dynamic>;
+  return _countryStates = data.map(
+    (key, value) => MapEntry(key, List<String>.from(value as List)),
+  );
+}
 
 class DriverOnboardingScreen extends StatefulWidget {
   const DriverOnboardingScreen({
@@ -182,7 +194,7 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
                   fields: {
                     'name': ('Full name', driver.displayName),
                     'operatingCountry': (
-                      'Country code (e.g. NG)',
+                      'Country',
                       profile['operatingCountry']?.toString() ?? 'NG',
                     ),
                     'operatingRegion': (
@@ -316,9 +328,15 @@ class _DriverFieldsState extends State<_DriverFields> {
       error = null;
     });
     try {
-      await widget.onSave(
-        controllers.map((key, value) => MapEntry(key, value.text.trim())),
+      final values = controllers.map(
+        (key, value) => MapEntry(key, value.text.trim()),
       );
+      final country = values['operatingCountry'];
+      if (country != null && country.contains('(')) {
+        values['operatingCountry'] =
+            RegExp(r'\(([A-Z]{2})\)$').firstMatch(country)?.group(1) ?? country;
+      }
+      await widget.onSave(values);
       if (!mounted) return;
       if (widget.success != null) {
         ScaffoldMessenger.of(
@@ -358,12 +376,78 @@ class _DriverFieldsState extends State<_DriverFields> {
                 child: TextFormField(
                   enabled: !saving,
                   controller: controllers[field.key],
+                  onChanged: (value) {
+                    if (field.key == 'operatingCountry' &&
+                        controllers.containsKey('operatingRegion')) {
+                      final country = RegExp(
+                        r'\(([A-Z]{2})\)$',
+                      ).firstMatch(value.trim())?.group(1);
+                      if (country != null)
+                        controllers['operatingCountry']!.text = country;
+                      controllers['operatingRegion']!.clear();
+                      setState(() {});
+                    }
+                  },
                   keyboardType: switch (field.key) {
                     'phone' => TextInputType.phone,
                     'email' => TextInputType.emailAddress,
                     _ => TextInputType.text,
                   },
                   decoration: InputDecoration(labelText: field.value.$1),
+                  readOnly: field.key == 'operatingRegion' || field.key == 'operatingCountry',
+                  onTap: field.key == 'operatingCountry'
+                      ? () async {
+                          final countries = await _readCountryStates();
+                          final countryNames =
+                              jsonDecode(
+                                    await rootBundle.loadString(
+                                      'assets/data/country_names.json',
+                                    ),
+                                  )
+                                  as Map<String, dynamic>;
+                          final items =
+                              countries.keys
+                                  .map(
+                                    (code) =>
+                                        '${countryNames[code] ?? code} ($code)',
+                                  )
+                                  .toList()
+                                ..sort();
+                          if (!mounted) return;
+                          final selected = await showSearch<String>(
+                            context: context,
+                            delegate: _StateSearchDelegate(
+                              items,
+                              title: 'Choose country',
+                            ),
+                          );
+                          if (selected != null && selected.isNotEmpty) {
+                            controllers['operatingCountry']!.text = selected;
+                            controllers['operatingRegion']!.clear();
+                          }
+                        }
+                      : field.key == 'operatingRegion'
+                      ? () async {
+                          final countries = await _readCountryStates();
+                          final states =
+                              countries[(RegExp(r'\(([A-Z]{2})\)$')
+                                          .firstMatch(
+                                            controllers['operatingCountry']!
+                                                .text,
+                                          )
+                                          ?.group(1) ??
+                                      controllers['operatingCountry']!.text)
+                                  .toUpperCase()] ??
+                              const <String>[];
+                          if (states.isEmpty || !mounted) return;
+                          final state = await showSearch<String>(
+                            context: context,
+                            delegate: _StateSearchDelegate(states),
+                          );
+                          if (state != null)
+                            controllers['operatingRegion']!.text = state;
+                        }
+                      : null,
                   validator: (value) =>
                       value == null || value.trim().isEmpty ? 'Required' : null,
                 ),
@@ -377,5 +461,34 @@ class _DriverFieldsState extends State<_DriverFields> {
         ),
       ),
     ),
+  );
+}
+
+class _StateSearchDelegate extends SearchDelegate<String> {
+  _StateSearchDelegate(this.states, {this.title = 'Choose state or region'});
+  final List<String> states;
+  final String title;
+  @override
+  String get searchFieldLabel => title;
+  @override
+  List<Widget>? buildActions(BuildContext context) => [
+    IconButton(onPressed: () => query = '', icon: const Icon(Icons.clear)),
+  ];
+  @override
+  Widget? buildLeading(BuildContext context) => IconButton(
+    onPressed: () => close(context, ''),
+    icon: const Icon(Icons.arrow_back),
+  );
+  @override
+  Widget buildResults(BuildContext context) => _results(context);
+  @override
+  Widget buildSuggestions(BuildContext context) => _results(context);
+  Widget _results(BuildContext context) => ListView(
+    children: [
+      for (final state in states.where(
+        (s) => s.toLowerCase().contains(query.toLowerCase()),
+      ))
+        ListTile(title: Text(state), onTap: () => close(context, state)),
+    ],
   );
 }

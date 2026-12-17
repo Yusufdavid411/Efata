@@ -116,7 +116,7 @@ class _ServiceGroup extends StatelessWidget {
         Text(
           title,
           style: theme.textTheme.titleSmall?.copyWith(
-            color: EfataPalette.ink,
+            color: mapMode ? Colors.white : EfataPalette.ink,
             fontWeight: FontWeight.w900,
             fontSize: 16,
             letterSpacing: .65,
@@ -174,7 +174,7 @@ class _ServiceGroup extends StatelessWidget {
         minHeight: services.length == 2 ? 94 : width.clamp(96.0, 116.0),
       ),
       child: FrostedSurface(
-        color: mapMode ? const Color(0xC7FFFFFF) : const Color(0xFFF1F5F4),
+        color: mapMode ? const Color(0x75FFFFFF) : const Color(0xFFF1F5F4),
         shape: RoundedRectangleBorder(
           borderRadius: EfataCorners.card,
           side: BorderSide(

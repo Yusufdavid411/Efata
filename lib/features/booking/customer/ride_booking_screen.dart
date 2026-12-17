@@ -33,10 +33,12 @@ class RideBookingScreen extends StatefulWidget {
 }
 
 class _RideBookingScreenState extends State<RideBookingScreen> {
-  static const _rideClasses = <(String, String)>[
-    ('standard', 'Standard ride'),
-    ('executive', 'Efata Executive'),
-  ];
+  List<(String, String)> get _rideClasses => widget.onlyClass == 'dispatch'
+      ? const [('dispatch', 'Dispatch Ride')]
+      : const <(String, String)>[
+          ('standard', 'Standard ride'),
+          ('executive', 'Efata Executive'),
+        ];
 
   _RidePlace? _pickup;
   _RidePlace? _dropoff;
@@ -53,6 +55,8 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   GoogleMapController? _mapController;
   final TextEditingController _locationSearch = TextEditingController();
   Timer? _searchDebounce;
+  Timer? _vehiclesTimer;
+  bool _refreshingVehicles = false;
   List<PlaceSuggestion> _suggestions = [];
   bool _editingPickup = false;
   bool _locationGranted = false;
@@ -64,6 +68,10 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   void initState() {
     super.initState();
     _scheduledFor = widget.scheduledFor;
+    _vehiclesTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _refreshVehicles(),
+    );
     unawaited(_initializePickup());
     if (widget.scheduleOnOpen && widget.scheduledFor == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -75,8 +83,55 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   @override
   void dispose() {
     _searchDebounce?.cancel();
+    _vehiclesTimer?.cancel();
     _locationSearch.dispose();
     super.dispose();
+  }
+
+  Future<void> _refreshVehicles() async {
+    final pickup = _pickup;
+    if (pickup == null || _refreshingVehicles || _booking) return;
+    _refreshingVehicles = true;
+    try {
+      final results = await Future.wait(
+        _rideClasses.map(
+          (entry) => EfataApiClient.instance.rideAvailability(
+            pickupLat: pickup.latitude,
+            pickupLng: pickup.longitude,
+            rideClass: entry.$1,
+          ),
+        ),
+      );
+      if (mounted && identical(pickup, _pickup)) {
+        setState(() {
+          _availability = {
+            for (var i = 0; i < results.length; i++)
+              _rideClasses[i].$1: results[i],
+          };
+          final quote = _quote;
+          if (quote != null)
+            _quote = EfataRideQuote(
+              id: quote.id,
+              distanceMeters: quote.distanceMeters,
+              durationSeconds: quote.durationSeconds,
+              options: quote.options
+                  .map(
+                    (option) => option.copyWith(
+                      nearbyDrivers:
+                          _availability[option.rideClass]?.driverCount ?? 0,
+                      search: _availability[option.rideClass]?.search ?? 'none',
+                      searchRadiusKm: _availability[option.rideClass]?.radiusKm,
+                    ),
+                  )
+                  .toList(),
+            );
+        });
+      }
+    } catch (_) {
+      /* Keep the last successful observation during transient errors. */
+    } finally {
+      _refreshingVehicles = false;
+    }
   }
 
   Future<void> _initializePickup() async {
@@ -241,17 +296,19 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
       setState(() => _route = route);
       unawaited(_fitRoute(route));
       final availabilityResults = await Future.wait(
-        ['standard', 'executive'].map(
-          (rideClass) => EfataApiClient.instance.rideAvailability(
-            pickupLat: pickup.latitude,
-            pickupLng: pickup.longitude,
-            rideClass: rideClass,
-          ),
-        ),
+        _rideClasses
+            .map((entry) => entry.$1)
+            .map(
+              (rideClass) => EfataApiClient.instance.rideAvailability(
+                pickupLat: pickup.latitude,
+                pickupLng: pickup.longitude,
+                rideClass: rideClass,
+              ),
+            ),
       );
       final availabilityByClass = <String, EfataRideAvailability>{
         for (var i = 0; i < availabilityResults.length; i++)
-          ['standard', 'executive'][i]: availabilityResults[i],
+          _rideClasses[i].$1: availabilityResults[i],
       };
       if (mounted && version == _routeVersion) {
         setState(() => _availability = availabilityByClass);
@@ -266,6 +323,11 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
       );
       if (!mounted || version != _routeVersion) return;
       final optionsWithAvailability = quote.options
+          .where(
+            (option) => widget.onlyClass == 'dispatch'
+                ? option.rideClass == 'dispatch'
+                : option.rideClass != 'dispatch',
+          )
           .map((option) {
             final availability = availabilityByClass[option.rideClass];
             return availability == null
@@ -627,6 +689,8 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
             ? 'Efata Executive'
             : widget.scheduleOnOpen
             ? 'Schedule a ride'
+            : widget.onlyClass == 'dispatch'
+            ? 'Dispatch Ride'
             : 'Choose a ride',
       ),
       actions: [
@@ -673,6 +737,30 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
                   zoomControlsEnabled: false,
                   mapToolbarEnabled: false,
                   markers: {
+                    for (final vehicle
+                        in (_availability[_selectedClass ??
+                                    (widget.onlyClass == 'dispatch'
+                                        ? 'dispatch'
+                                        : 'standard')]
+                                ?.vehicles ??
+                            const <Map<String, dynamic>>[]))
+                      if (vehicle['lat'] is num && vehicle['lng'] is num)
+                        Marker(
+                          markerId: MarkerId('available-${vehicle['id']}'),
+                          position: LatLng(
+                            (vehicle['lat'] as num).toDouble(),
+                            (vehicle['lng'] as num).toDouble(),
+                          ),
+                          icon: BitmapDescriptor.defaultMarkerWithHue(
+                            BitmapDescriptor.hueCyan,
+                          ),
+                          infoWindow: InfoWindow(
+                            title: widget.onlyClass == 'dispatch'
+                                ? 'Available dispatch rider'
+                                : 'Available driver',
+                          ),
+                        ),
+
                     if (pickup != null)
                       Marker(
                         markerId: const MarkerId('pickup'),
@@ -1091,7 +1179,9 @@ class _RideOptionCard extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                option.rideClass == 'executive'
+                option.rideClass == 'dispatch'
+                    ? Icons.two_wheeler_rounded
+                    : option.rideClass == 'executive'
                     ? Icons.directions_car_filled_outlined
                     : Icons.local_taxi_outlined,
                 size: 30,
@@ -1102,6 +1192,11 @@ class _RideOptionCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    if (option.pickupSeconds != null && !option.isBusy)
+                      Text(
+                        'Pickup ~${(option.pickupSeconds! / 60).ceil()} min',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     Text(
                       option.name,
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -1112,6 +1207,8 @@ class _RideOptionCard extends StatelessWidget {
                     Text(
                       option.isBusy
                           ? 'No drivers online after searching your state'
+                          : option.rideClass == 'dispatch'
+                          ? option.availabilityLabel
                           : '${option.availabilityLabel} · ${option.seats} seats',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,

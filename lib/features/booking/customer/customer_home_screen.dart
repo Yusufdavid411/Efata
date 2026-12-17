@@ -38,7 +38,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
   void _sendGoods({DateTime? scheduledFor}) =>
       _open(SimpleOrderForm(initialScheduledFor: scheduledFor));
   void _sendDispatch({DateTime? scheduledFor}) => _open(
-    SimpleOrderForm(initialScheduledFor: scheduledFor, dispatchRide: true),
+    RideBookingScreen(scheduledFor: scheduledFor, onlyClass: 'dispatch'),
   );
 
   Future<void> _scheduleService() async {

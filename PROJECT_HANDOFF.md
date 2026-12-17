@@ -699,3 +699,64 @@ The public logo returned HTTP 200 image/png; the notification endpoint rejected
 unauthenticated access with HTTP 401. The ARM64 Android debug APK built. The
 62-test Flutter suite passed after updating the card contrast expectation for
 white glass; native navigation and physical movement still need a field test.
+
+## Efata brand spelling and authentication refresh (December 17)
+
+User confirmed Efata (one f). The original bold wordmark with an encircling
+road is assets/brand/efata-logo.png, generated with image_gen. Shared BrandLogo
+replaces the truck mark in auth headings and splash. Android, iOS, macOS and
+web launcher PNGs use the same artwork. Login has icon-only support at the top
+right and travel/rides/delivery wording; authentication and location checks
+are preserved. All 62 Flutter tests passed and targeted analysis had only
+Material package deprecation information. The Android ARM64 debug APK now builds successfully. Installation and visual device
+review remain unverified for this branding change. Nearby vehicle animation, promos
+and the additional Bolt-inspired journey enhancements are not part of this
+brand change and must not be represented as completed.
+
+## Driver resubmission review and country-aware location input (December 17)
+
+Driver inspection resubmission now keeps the previous staff check results so
+the reviewer can see and retain prior passes and correct only changed findings.
+Admin review choices sit within Driver Identity, Vehicle Inspection, safety
+checks and Road test; notes remain at the bottom. The Admin Approve action is
+available from the driver list without first opening the request. Backend
+approval now records an explicit administrator action even if all inspection
+checks have not been marked, so staff must verify evidence before approving.
+Review audit metadata remains recorded.
+
+Driver operating country/state fields offer searchable pick lists populated from
+the bundled country/state dataset; changing country clears the prior state. The
+data is attributed in assets/data/NOTICE-country-states.txt.
+
+Admin build follow-up: The Admin UI source changes are ready in its working
+checkout, but local Vite build could not start because the installed Rolldown
+native binding is missing. No dependency tree or lockfile was changed to work
+around this. Deployment and live review remain pending.
+
+## Audit follow-up
+The dispatch video segment at 04:00–04:20 shows motorcycle-only choices,
+bike markers, pickup estimate, cash, schedule and Continue. Efata still uses
+the older delivery form for dispatch: that journey is not equivalent yet.
+Promotions, nearby vehicle animation and service-based driver registration
+remain outstanding. Dashboard map-mode card opacity reduced from 78% to 46%.
+Country selection display fixed to use country names instead of state arrays.
+These audit follow-up changes are local pending build/device review.
+
+## Dispatch map booking and driver service eligibility
+Dispatch now opens the shared map booking screen restricted to motorcycle
+options, with payment, schedule, fare and server booking. Admin pricing supports
+dispatch as a distinct class. Migration 20261217000100_dispatch_service expands
+class constraints and classifies existing standard profiles by vehicle type;
+it was applied in production via Supabase SQL Editor (Success). Vehicle changes
+assign Car to standard, motorcycles to dispatch and goods/bus vehicles to no
+passenger ride class. Executive remains Admin-assigned. Registration vehicle
+setup shows Rides/Send choices and explains merchant-operated interstate travel.
+Availability returns at most 20 approximate, anonymous same-state eligible
+vehicle positions; the booking map refreshes them every 15 seconds. Pickup
+estimates use routing from the nearest observation when available. Map headings
+RIDES/SEND/TRAVEL are white; glass card fill is 46% opaque.
+Validation: six pricing/matching unit tests passed. Isolated PostgreSQL verified
+dispatch migration, fare, anonymous positions, booking and class isolation.
+Whole app analysis found no errors/warnings (existing informational diagnostics).
+Remaining: smoothly interpolated 3D vehicle sprites, promotions, and the full
+video-inspired pickup-confirmation animation have not been completed.

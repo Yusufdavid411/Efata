@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'login_screen.dart';
+import '../../shared/widgets/brand_logo.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -36,39 +37,15 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return const Scaffold(
-      backgroundColor: EfataPalette.white,
+      backgroundColor: Color(0xFFF8FAF7),
       body: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: EfataPalette.brandAccent,
-                borderRadius: BorderRadius.all(Radius.circular(24)),
-              ),
-              child: SizedBox(
-                width: 88,
-                height: 88,
-                child: Icon(
-                  Icons.local_shipping_rounded,
-                  size: 46,
-                  color: EfataPalette.white,
-                ),
-              ),
-            ),
-            SizedBox(height: 22),
-            Text(
-              'EFATA',
-              style: TextStyle(
-                color: EfataPalette.ink,
-                fontSize: 28,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0,
-              ),
-            ),
+            BrandLogo(width: 260),
             SizedBox(height: 8),
             Text(
-              'Move goods with confidence',
+              'Every journey. Every delivery.',
               style: TextStyle(color: EfataPalette.textSubtle, fontSize: 14),
             ),
             SizedBox(height: 30),

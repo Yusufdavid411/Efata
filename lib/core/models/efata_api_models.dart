@@ -94,7 +94,8 @@ class EfataAccount {
     profileCompleted: json['profileCompleted'] == true,
     phone: json['phone']?.toString(),
     photoUrl: json['photoUrl']?.toString(),
-    preferences: (json['preferences'] as Map?)?.cast<String, dynamic>() ?? const {},
+    preferences:
+        (json['preferences'] as Map?)?.cast<String, dynamic>() ?? const {},
     customerProfile: (json['customerProfile'] as Map?)?.cast<String, dynamic>(),
     driverProfile: (json['driverProfile'] as Map?)?.cast<String, dynamic>(),
   );
@@ -107,6 +108,7 @@ class EfataRideOption {
     required this.fare,
     required this.nearbyDrivers,
     required this.seats,
+    this.pickupSeconds,
     this.search = 'none',
     this.searchRadiusKm,
   });
@@ -114,22 +116,31 @@ class EfataRideOption {
   final String rideClass;
   final String name;
   final double fare;
+  final int? pickupSeconds;
   final int nearbyDrivers;
   final int seats;
   final String search;
   final int? searchRadiusKm;
 
-  EfataRideOption copyWith({int? nearbyDrivers, String? search, int? searchRadiusKm}) =>
-      EfataRideOption(
-        rideClass: rideClass, name: name, fare: fare,
-        nearbyDrivers: nearbyDrivers ?? this.nearbyDrivers, seats: seats,
-        search: search ?? this.search,
-        searchRadiusKm: searchRadiusKm ?? this.searchRadiusKm,
-      );
+  EfataRideOption copyWith({
+    int? nearbyDrivers,
+    String? search,
+    int? searchRadiusKm,
+  }) => EfataRideOption(
+    rideClass: rideClass,
+    name: name,
+    fare: fare,
+    pickupSeconds: pickupSeconds,
+    nearbyDrivers: nearbyDrivers ?? this.nearbyDrivers,
+    seats: seats,
+    search: search ?? this.search,
+    searchRadiusKm: searchRadiusKm ?? this.searchRadiusKm,
+  );
 
   String get availabilityLabel {
     if (nearbyDrivers == 0) return 'Busy · no eligible drivers in your state';
-    if (search == 'statewide') return '$nearbyDrivers available across your state';
+    if (search == 'statewide')
+      return '$nearbyDrivers available across your state';
     return '$nearbyDrivers available within ${searchRadiusKm ?? 35} km';
   }
 
@@ -140,6 +151,7 @@ class EfataRideOption {
         rideClass: json['rideClass']?.toString() ?? '',
         name: json['name']?.toString() ?? '',
         fare: _doubleValue(json['fare']) ?? 0,
+        pickupSeconds: _intValue(json['pickupSeconds']),
         nearbyDrivers: _intValue(json['nearbyDrivers']) ?? 0,
         seats: _intValue(json['seats']) ?? 4,
         search: json['search']?.toString() ?? 'none',
@@ -152,8 +164,10 @@ class EfataRideAvailability {
     required this.search,
     required this.driverCount,
     this.radiusKm,
+    this.vehicles = const [],
   });
 
+  final List<Map<String, dynamic>> vehicles;
   final String search;
   final int driverCount;
   final int? radiusKm;
@@ -163,6 +177,9 @@ class EfataRideAvailability {
         search: json['search']?.toString() ?? 'none',
         driverCount: _intValue(json['driverCount']) ?? 0,
         radiusKm: _intValue(json['radiusKm']),
+        vehicles: (json['vehicles'] as List? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .toList(),
       );
 }
 

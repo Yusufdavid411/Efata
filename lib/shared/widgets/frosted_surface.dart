@@ -19,7 +19,7 @@ class FrostedSurface extends StatelessWidget {
     child: BackdropFilter(
       filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
       child: Material(
-        color: color ?? Colors.white.withValues(alpha: .78),
+        color: color ?? Colors.white.withValues(alpha: .46),
         shape: shape,
         clipBehavior: clipBehavior,
         child: child,

@@ -50,6 +50,8 @@ class _VehicleInspectionScreenState extends State<VehicleInspectionScreen> {
   late String? vehiclePhoto =
       widget.initialProfile['vehiclePhotoUrl'] as String?;
   bool saving = false;
+  String get service => vehicleType == 'Car' ? 'rides' : 'send';
+
   bool get motorcycle => vehicleType == 'Motorcycle';
   Map<String, String> get requiredAngles => {
     for (final angle in angles.entries)
@@ -275,19 +277,50 @@ class _VehicleInspectionScreenState extends State<VehicleInspectionScreen> {
             const SizedBox(height: 16),
             section('Vehicle and documents', [
               DropdownButtonFormField<String>(
+                initialValue: service,
+                decoration: const InputDecoration(
+                  labelText: 'Service you want to provide',
+                ),
+                items: const [
+                  DropdownMenuItem(
+                    value: 'rides',
+                    child: Text('Rides · passenger cars'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'send',
+                    child: Text('Send · dispatch, goods and bus hire'),
+                  ),
+                ],
+                onChanged: saving
+                    ? null
+                    : (value) => setState(
+                        () => vehicleType = value == 'rides'
+                            ? 'Car'
+                            : 'Motorcycle',
+                      ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Efata Executive is assigned by Admin. Interstate Travel and Cargo are managed through approved transport companies and parks.',
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                key: ValueKey(vehicleType),
                 initialValue: vehicleType,
                 decoration: const InputDecoration(labelText: 'Vehicle type'),
                 items: [
-                  for (final type in {
-                    'Motorcycle',
-                    'Car',
-                    'Truck',
-                    'Tipper',
-                    'Petrol Tanker',
-                    'Van',
-                    'Pickup',
-                    vehicleType,
-                  })
+                  for (final type
+                      in (service == 'rides'
+                          ? ['Car']
+                          : [
+                              'Motorcycle',
+                              'Truck',
+                              'Tipper',
+                              'Petrol Tanker',
+                              'Van',
+                              'Pickup',
+                              'Bus',
+                            ]))
                     DropdownMenuItem(value: type, child: Text(type)),
                 ],
                 onChanged: saving
