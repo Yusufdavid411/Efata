@@ -814,3 +814,12 @@ an old availability response overwriting a changed service selection.
 Verification: whole-app analysis has no errors/warnings; all 65 Flutter tests
 passed, including busy-row visibility, selected outlines and view cycling.
 Android APK built; final install/review results are recorded separately.
+
+Multiview release result: final APK built and installed on emulator-5554 and
+emulator-5556. Both Efata MainActivity launches returned Status: ok after the
+Android package-update overlay completed, and both app processes remained
+running. Follow-up row/grid tests passed after the final outline adjustment.
+Feature changes pushed as 6f571b7. The physical phone was disconnected: the
+previous endpoint refused connection and mDNS advertised no devices, so this
+new artwork build has not been installed on the phone. No backend change or
+production migration was needed for this mobile presentation update.
