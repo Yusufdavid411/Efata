@@ -37,3 +37,30 @@ test('staff review preserves failures and requires a result for every check', ()
   assert.deepEqual(parseInspectionReview({ ...checks, roadTest: false }), { ...checks, roadTest: false });
   assert.equal(parseInspectionReview({ ...checks, roadTest: 'pass' }), null);
 });
+
+test('motorcycles use exterior evidence while cabin vehicles require a separate cabin photo', () => {
+  const photos = { ...application.photos };
+  delete photos.cab;
+  const submission = { ...application, photos, exteriorColour: ' Grey ', seatingCapacity: 2 };
+  const motorcycle = parseDriverInspection(submission, 'Motorcycle');
+  assert.equal(motorcycle.exteriorColour, 'Grey');
+  assert.deepEqual(Object.keys(motorcycle.photos), ['front', 'rear', 'left', 'right']);
+  assert.equal(parseDriverInspection(submission, 'Van'), null);
+  assert.equal(parseDriverInspection({ ...submission, seatingCapacity: -1 }, 'Motorcycle'), null);
+});
+
+
+test('vehicle inspection completeness is independent of driver name and phone', async () => {
+  const { hasVehicleDocuments } = await import('../lib/driver-inspection.mjs');
+  const saved = {vehicleType:'Car', plateNumber:'ABC123', licenseUrl:'saved', vehiclePhotoUrl:'photo'};
+  assert.equal(hasVehicleDocuments(saved, {}), true);
+  assert.equal(hasVehicleDocuments({...saved, licenseUrl:null}, {}), false);
+});
+test('approved vehicle evidence stays locked until Admin reopens verification', async () => {
+  const { approvedVehicleChanged } = await import('../lib/driver-inspection.mjs');
+  const saved = {verificationStatus:'approved',vehicleType:'Car',inspectionSubmission:{make:'Toyota'}};
+  assert.equal(approvedVehicleChanged(saved, {vehicleType:'Car',inspection:{make:'Toyota'}}), false);
+  assert.equal(approvedVehicleChanged(saved, {vehicleType:'Motorcycle'}), true);
+  assert.equal(approvedVehicleChanged(saved, {inspection:{make:'Honda'}}), true);
+  assert.equal(approvedVehicleChanged({...saved,verificationStatus:'incomplete'}, {vehicleType:'Motorcycle'}), false);
+});

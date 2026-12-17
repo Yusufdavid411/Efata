@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 const vinPattern = /^[A-HJ-NPR-Z0-9]{17}$/;
 export const inspectionPhotos = ['front', 'rear', 'left', 'right', 'cab'];
 const photoPattern = /^https:\/\/res\.cloudinary\.com\/dk21bi5fg\/image\/upload\/[\w./-]+$/;
@@ -49,4 +50,18 @@ export function parseInspectionReview(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) ||
       !inspectionChecks.every(key => typeof input[key] === 'boolean')) return null;
   return Object.fromEntries(inspectionChecks.map(key => [key, input[key]]));
+}
+
+// Inspection saving is independent of personal/contact profile completion.
+export function hasVehicleDocuments(previous = {}, changes = {}) {
+  return ['vehicleType', 'plateNumber', 'licenseUrl', 'vehiclePhotoUrl']
+    .every(key => Boolean((changes[key] ?? previous[key])?.trim()));
+}
+
+export function approvedVehicleChanged(previous = {}, changes = {}) {
+  if (previous.verificationStatus !== 'approved') return false;
+  return ['vehicleType', 'plateNumber', 'licenseUrl', 'vehiclePhotoUrl']
+    .some(key => changes[key] !== undefined && changes[key] !== previous[key]) ||
+    (changes.inspection !== undefined &&
+      !isDeepStrictEqual(changes.inspection, previous.inspectionSubmission));
 }

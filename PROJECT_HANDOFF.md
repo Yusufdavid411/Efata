@@ -400,3 +400,7 @@ removing it left both targeted grid tests passing (other 61 already passed).
 Admin Vite build passed. Emulator Pro was restarted with SwiftShader after a
 saved-state/window problem; identical saved positions were separated in its
 window settings. APK install and final device checks are recorded separately.
+
+## Inspection submission and approved vehicle protection
+Inspection saving checks existing/replacement vehicle documents independently of name/phone profile completion. Missing contact details still affect account profile completeness, but do not block saving vehicle evidence. Approved vehicle evidence changes return vehicle_inspection_locked; Admin must reopen verification before edits. Omitted licence fields retain the existing licence.
+Validation: all 33 production-backend tests passed. Production deployment and live account diagnosis are checked separately. No schema migration required.

@@ -5,7 +5,7 @@ import { createRideBooking } from './ride-booking.mjs';
 
 import { randomUUID, createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { validExpiry } from './driver-inspection.mjs';
+import { validExpiry, hasVehicleDocuments, approvedVehicleChanged } from './driver-inspection.mjs';
 import pg from 'pg';
 import { sendDriverReviewEmail } from './driver-email.mjs';
 
@@ -713,6 +713,9 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
           if (address) await client.query('update efata.customer_profiles set default_pickup_address=$2 where account_id=$1', [actor.id, address]);
         } else {
           if (address) throw new ApiError(400, 'invalid_profile');
+          if (approvedVehicleChanged(actor.driverProfile, { vehicleType, plateNumber, licenseUrl, vehiclePhotoUrl, inspection })) {
+            throw new ApiError(409, 'vehicle_inspection_locked');
+          }
           if (operatingCountry || operatingRegion) {
             const country = operatingCountry?.toUpperCase();
             const region = country === 'NG'
@@ -760,7 +763,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
             .some(([key, value]) => value && value !== previous?.[key]);
           if (inspection) {
             if (previous?.verificationStatus === 'suspended') throw new ApiError(403, 'account_unavailable');
-            if (!complete || !(vehiclePhotoUrl ?? previous?.vehiclePhotoUrl)) {
+            if (!hasVehicleDocuments(previous, { vehicleType, plateNumber, licenseUrl, vehiclePhotoUrl })) {
               throw new ApiError(400, 'driver_documents_required');
             }
             const unchangedSubmission = !evidenceChanged &&
