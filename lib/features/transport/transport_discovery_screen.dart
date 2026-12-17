@@ -1,3 +1,4 @@
+import '../../shared/widgets/service_vehicle_preview.dart';
 import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'package:flutter/material.dart';
 import '../../core/services/location_service.dart';
@@ -137,6 +138,7 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
           children: [
+            ServiceVehiclePreview(service: _passenger ? 'travel' : 'cargo'),
             Text(
               park['name'].toString(),
               style: Theme.of(sheetContext).textTheme.headlineSmall,

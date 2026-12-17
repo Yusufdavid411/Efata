@@ -71,6 +71,9 @@ flutter:
     - assets/auth/google-logo.png
     - assets/brand/efata-logo.png
     - assets/vehicles/
+    - assets/vehicles/front/
+    - assets/vehicles/side/
+    - assets/vehicles/rear/
     - assets/data/country_states.json
     - assets/data/country_names.json
 

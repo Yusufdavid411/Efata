@@ -1,3 +1,4 @@
+import '../../../shared/widgets/service_vehicle_preview.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -1474,17 +1475,20 @@ class _ShipmentDetailsSection extends StatelessWidget {
               onChanged: onVehicleChanged,
             ),
             const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Semantics(
-                label: '$vehicleType preview',
-                child: SizedBox(
-                  width: 90,
-                  height: 48,
-                  child: VehicleIllustration(vehicleType),
+            if (vehicleType == 'Truck')
+              const ServiceVehiclePreview(service: 'goods')
+            else
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Semantics(
+                  label: '$vehicleType preview',
+                  child: SizedBox(
+                    width: 90,
+                    height: 48,
+                    child: VehicleIllustration(vehicleType),
+                  ),
                 ),
               ),
-            ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
               isExpanded: true,

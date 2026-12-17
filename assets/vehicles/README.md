@@ -1,0 +1,1 @@
+Original Efata 3D artwork generated with image_gen. Front/side/rear views use matching reference vehicles and transparent backgrounds. Side views are used for dashboard shortcuts; booking rows retain front views. Rear views are used for vehicles moving away on maps. Original front assets are preserved in the parent directory. Runtime variants are reduced to 640px for mobile use.

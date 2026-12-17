@@ -1,3 +1,4 @@
+import '../../../../shared/widgets/service_vehicle_preview.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/services/efata_api_client.dart';
 import '../../../../shared/navigation/dashboard_stage.dart';
@@ -132,6 +133,7 @@ class _BusHireRequestState extends State<BusHireRequest> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const ServiceVehiclePreview(service: 'bus_hire'),
           const ListTile(
             leading: Icon(Icons.check_circle_outline),
             title: Text('Quote requested'),
@@ -162,6 +164,7 @@ class _BusHireRequestState extends State<BusHireRequest> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const ServiceVehiclePreview(service: 'bus_hire'),
             Text(
               'Plan your group trip',
               style: Theme.of(context).textTheme.titleLarge,

@@ -34,12 +34,15 @@ class RideBookingScreen extends StatefulWidget {
 
 class _RideBookingScreenState extends State<RideBookingScreen>
     with TickerProviderStateMixin {
-  List<(String, String)> get _rideClasses => widget.onlyClass == 'dispatch'
+  List<(String, String)> get _rideClasses => _dispatchMode
       ? const [('dispatch', 'Dispatch Ride')]
       : const <(String, String)>[
           ('standard', 'Standard ride'),
           ('executive', 'Efata Executive'),
+          ('dispatch', 'Dispatch Ride'),
         ];
+
+  late bool _dispatchMode = widget.onlyClass == 'dispatch';
 
   _RidePlace? _pickup;
   _RidePlace? _dropoff;
@@ -81,8 +84,24 @@ class _RideBookingScreenState extends State<RideBookingScreen>
     );
   }
 
+  String _mapVehicleIconKey(Map<String, dynamic> vehicle) {
+    final service = _selectedClass ?? (_dispatchMode ? 'dispatch' : 'standard');
+    final from = _vehicleFrom[vehicle['id']];
+    final to = _vehicleTo[vehicle['id']];
+    return from != null && to != null && to.latitude > from.latitude
+        ? 'rear/$service'
+        : service;
+  }
+
   Future<void> _loadVehicleIcons() async {
-    for (final service in ['standard', 'executive', 'dispatch']) {
+    for (final service in [
+      'standard',
+      'executive',
+      'dispatch',
+      'rear/standard',
+      'rear/executive',
+      'rear/dispatch',
+    ]) {
       final icon = await BitmapDescriptor.asset(
         const ImageConfiguration(size: Size(44, 44)),
         'assets/vehicles/$service.png',
@@ -130,9 +149,10 @@ class _RideBookingScreenState extends State<RideBookingScreen>
     final pickup = _pickup;
     if (pickup == null || _refreshingVehicles || _booking) return;
     _refreshingVehicles = true;
+    final classes = _rideClasses;
     try {
       final results = await Future.wait(
-        _rideClasses.map(
+        classes.map(
           (entry) => EfataApiClient.instance.rideAvailability(
             pickupLat: pickup.latitude,
             pickupLng: pickup.longitude,
@@ -140,7 +160,9 @@ class _RideBookingScreenState extends State<RideBookingScreen>
           ),
         ),
       );
-      if (mounted && identical(pickup, _pickup)) {
+      if (mounted &&
+          identical(pickup, _pickup) &&
+          classes.length == _rideClasses.length) {
         final old = {
           for (final availability in _availability.values)
             for (final vehicle in availability.vehicles)
@@ -158,8 +180,7 @@ class _RideBookingScreenState extends State<RideBookingScreen>
         _vehicleMotion.forward(from: 0);
         setState(() {
           _availability = {
-            for (var i = 0; i < results.length; i++)
-              _rideClasses[i].$1: results[i],
+            for (var i = 0; i < results.length; i++) classes[i].$1: results[i],
           };
           final quote = _quote;
           if (quote != null)
@@ -375,29 +396,26 @@ class _RideBookingScreenState extends State<RideBookingScreen>
         dropoffLng: dropoff.longitude,
       );
       if (!mounted || version != _routeVersion) return;
-      final optionsWithAvailability = quote.options
-          .where(
-            (option) => widget.onlyClass == 'dispatch'
-                ? option.rideClass == 'dispatch'
-                : option.rideClass != 'dispatch',
-          )
-          .map((option) {
-            final availability = availabilityByClass[option.rideClass];
-            return availability == null
-                ? option
-                : option.copyWith(
-                    nearbyDrivers: availability.driverCount,
-                    search: availability.search,
-                    searchRadiusKm: availability.radiusKm,
-                  );
-          })
-          .toList(growable: false);
-      final usableOptions = [...optionsWithAvailability]
-        ..sort(
-          (a, b) => (a.rideClass == 'standard' ? 0 : 1).compareTo(
-            b.rideClass == 'standard' ? 0 : 1,
-          ),
+      final optionsWithAvailability = _rideClasses.map((entry) {
+        final availability = availabilityByClass[entry.$1];
+        final option =
+            quote.options
+                .where((option) => option.rideClass == entry.$1)
+                .firstOrNull ??
+            EfataRideOption(
+              rideClass: entry.$1,
+              name: entry.$2,
+              fare: 0,
+              nearbyDrivers: availability?.driverCount ?? 0,
+              seats: entry.$1 == 'dispatch' ? 0 : 4,
+            );
+        return option.copyWith(
+          nearbyDrivers: availability?.driverCount ?? 0,
+          search: availability?.search ?? 'none',
+          searchRadiusKm: availability?.radiusKm,
         );
+      }).toList();
+      final usableOptions = optionsWithAvailability;
       setState(() {
         _route = route;
         _quote = EfataRideQuote(
@@ -406,10 +424,20 @@ class _RideBookingScreenState extends State<RideBookingScreen>
           durationSeconds: quote.durationSeconds,
           options: List<EfataRideOption>.unmodifiable(usableOptions),
         );
-        _selectedClass = usableOptions
-            .where((option) => !option.isBusy)
-            .firstOrNull
-            ?.rideClass;
+        _selectedClass =
+            usableOptions
+                .where(
+                  (option) =>
+                      option.rideClass == widget.onlyClass &&
+                      !option.isBusy &&
+                      option.fare > 0,
+                )
+                .firstOrNull
+                ?.rideClass ??
+            usableOptions
+                .where((option) => !option.isBusy && option.fare > 0)
+                .firstOrNull
+                ?.rideClass;
       });
       unawaited(_fitRoute(route));
     } on EfataApiException catch (error) {
@@ -470,7 +498,7 @@ class _RideBookingScreenState extends State<RideBookingScreen>
           options: fallbackOptions,
         );
         _selectedClass ??= fallbackOptions
-            .where((option) => !option.isBusy)
+            .where((option) => !option.isBusy && option.fare > 0)
             .firstOrNull
             ?.rideClass;
       }
@@ -679,7 +707,10 @@ class _RideBookingScreenState extends State<RideBookingScreen>
       if (!mounted) return;
       DashboardStage.show(
         context,
-        TrackDeliveryScreen(orderId: order.id, isRide: true),
+        TrackDeliveryScreen(
+          orderId: order.id,
+          isRide: option.rideClass != 'dispatch',
+        ),
         replace: true,
       );
     } on EfataApiException catch (error) {
@@ -712,6 +743,18 @@ class _RideBookingScreenState extends State<RideBookingScreen>
           'Your pickup and destination will be carried over. You can add parcel details in the goods flow.',
         ),
         actions: [
+          if (_dispatchMode && widget.onlyClass != 'dispatch')
+            IconButton(
+              tooltip: 'Back to ride options',
+              icon: const Icon(Icons.local_taxi_outlined),
+              onPressed: () {
+                setState(() {
+                  _dispatchMode = false;
+                  _selectedClass = null;
+                });
+                unawaited(_refreshVehicles());
+              },
+            ),
           TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: const Text('Stay here'),
@@ -750,7 +793,9 @@ class _RideBookingScreenState extends State<RideBookingScreen>
     final route = _route;
     final pickup = _pickup;
     final dropoff = _dropoff;
-    final options = _quote?.options ?? const <EfataRideOption>[];
+    final options = (_quote?.options ?? const <EfataRideOption>[])
+        .where((option) => !_dispatchMode || option.rideClass == 'dispatch')
+        .toList();
     final fareAvailable = _quote?.id.isNotEmpty == true;
     final selected = options
         .where((option) => option.rideClass == _selectedClass)
@@ -760,7 +805,11 @@ class _RideBookingScreenState extends State<RideBookingScreen>
         : LatLng(pickup.latitude, pickup.longitude);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final showPanel = !keyboard && _suggestions.isEmpty;
-    final canRequest = selected != null && !selected.isBusy && fareAvailable;
+    final canRequest =
+        selected != null &&
+        !selected.isBusy &&
+        selected.fare > 0 &&
+        fareAvailable;
     final hasPoints = pickup != null && dropoff != null;
     return MapWorkspace(
       title: Text(
@@ -768,11 +817,23 @@ class _RideBookingScreenState extends State<RideBookingScreen>
             ? 'Efata Executive'
             : widget.scheduleOnOpen
             ? 'Schedule a ride'
-            : widget.onlyClass == 'dispatch'
+            : _dispatchMode
             ? 'Dispatch Ride'
             : 'Choose a ride',
       ),
       actions: [
+        if (_dispatchMode && widget.onlyClass != 'dispatch')
+          IconButton(
+            tooltip: 'Back to ride options',
+            icon: const Icon(Icons.local_taxi_outlined),
+            onPressed: () {
+              setState(() {
+                _dispatchMode = false;
+                _selectedClass = null;
+              });
+              unawaited(_refreshVehicles());
+            },
+          ),
         IconButton(
           onPressed: _switchToGoods,
           icon: const Icon(Icons.inventory_2_outlined),
@@ -818,9 +879,7 @@ class _RideBookingScreenState extends State<RideBookingScreen>
                   markers: {
                     for (final vehicle
                         in (_availability[_selectedClass ??
-                                    (widget.onlyClass == 'dispatch'
-                                        ? 'dispatch'
-                                        : 'standard')]
+                                    (_dispatchMode ? 'dispatch' : 'standard')]
                                 ?.vehicles ??
                             const <Map<String, dynamic>>[]))
                       if (vehicle['lat'] is num && vehicle['lng'] is num)
@@ -829,20 +888,19 @@ class _RideBookingScreenState extends State<RideBookingScreen>
                           position: _vehiclePosition(vehicle),
                           flat: true,
                           rotation:
-                              (_selectedClass ?? widget.onlyClass) == 'dispatch'
+                              _mapVehicleIconKey(vehicle).startsWith('rear/') ||
+                                  (_selectedClass ?? widget.onlyClass) ==
+                                      'dispatch'
                               ? 0
                               : 180,
                           anchor: const Offset(.5, .5),
                           icon:
-                              _vehicleIcons[_selectedClass ??
-                                  (widget.onlyClass == 'dispatch'
-                                      ? 'dispatch'
-                                      : 'standard')] ??
+                              _vehicleIcons[_mapVehicleIconKey(vehicle)] ??
                               BitmapDescriptor.defaultMarkerWithHue(
                                 BitmapDescriptor.hueCyan,
                               ),
                           infoWindow: InfoWindow(
-                            title: widget.onlyClass == 'dispatch'
+                            title: _dispatchMode
                                 ? 'Available dispatch rider'
                                 : 'Available driver',
                           ),
@@ -946,7 +1004,8 @@ class _RideBookingScreenState extends State<RideBookingScreen>
                           : hasPoints
                           ? 'Ride options'
                           : 'Plan your ride'),
-                  amount: selected == null || !fareAvailable
+                  amount:
+                      selected == null || !fareAvailable || selected.fare <= 0
                       ? null
                       : _formatFare(selected.fare),
                   action: hasPoints
@@ -962,9 +1021,11 @@ class _RideBookingScreenState extends State<RideBookingScreen>
                                   ),
                                 )
                               : Text(
-                                  !fareAvailable
+                                  (!fareAvailable ||
+                                          (selected != null &&
+                                              selected.fare <= 0))
                                       ? 'Fare estimate unavailable'
-                                      : selected == null
+                                      : selected == null || selected.isBusy
                                       ? 'No rides available in your state'
                                       : _scheduledFor == null
                                       ? 'Request ${selected.name}'
@@ -996,13 +1057,19 @@ class _RideBookingScreenState extends State<RideBookingScreen>
                         ),
                       const SizedBox(height: 12),
                       for (final option in options)
-                        _RideOptionCard(
+                        RideOptionCard(
                           option: option,
                           selected: _selectedClass == option.rideClass,
                           canBook: !option.isBusy,
-                          fareAvailable: fareAvailable,
-                          onTap: () =>
-                              setState(() => _selectedClass = option.rideClass),
+                          fareAvailable: fareAvailable && option.fare > 0,
+                          onTap: () => setState(() {
+                            _selectedClass = option.rideClass;
+                            if (option.rideClass == 'dispatch') {
+                              _dispatchMode = true;
+                              _loadingRoute = false;
+                              _routeVersion++;
+                            }
+                          }),
                         ),
                       if (_quote != null && options.isEmpty)
                         const _MessageCard(
@@ -1228,8 +1295,8 @@ class _RidePlace {
   final double longitude;
 }
 
-class _RideOptionCard extends StatelessWidget {
-  const _RideOptionCard({
+class RideOptionCard extends StatelessWidget {
+  const RideOptionCard({
     required this.option,
     required this.selected,
     required this.canBook,
@@ -1245,31 +1312,30 @@ class _RideOptionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final border = selected
-        ? EfataPalette.brandAccent
-        : theme.colorScheme.outlineVariant;
+    final border = selected ? EfataPalette.brandAccent : Colors.transparent;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      color: canBook
-          ? theme.colorScheme.surface
-          : theme.colorScheme.surfaceContainerHighest,
+      color: Colors.transparent,
+      elevation: 0,
+      shadowColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: EfataCorners.card,
-        side: BorderSide(color: border, width: selected ? 2 : 1),
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: border, width: 2),
       ),
       child: InkWell(
-        onTap: canBook ? onTap : null,
-        borderRadius: EfataCorners.card,
+        onTap: canBook || option.rideClass == 'dispatch' ? onTap : null,
+        borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
               Image.asset(
                 'assets/vehicles/${option.rideClass}.png',
-                width: 58,
-                height: 58,
+                width: 76,
+                height: 64,
                 fit: BoxFit.contain,
-                opacity: AlwaysStoppedAnimation(canBook ? 1.0 : .35),
+                cacheWidth: 256,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1323,9 +1389,7 @@ class _RideOptionCard extends StatelessWidget {
                     : 'Fare pending',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
-                  color: canBook
-                      ? theme.colorScheme.onSurface
-                      : theme.disabledColor,
+                  color: theme.colorScheme.onSurface,
                 ),
               ),
             ],

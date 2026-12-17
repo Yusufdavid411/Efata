@@ -189,23 +189,22 @@ class _ServiceGroup extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if ([
-                  'Ride',
-                  'Efata Executive',
-                  'Dispatch Ride',
-                ].contains(label))
-                  Image.asset(
-                    'assets/vehicles/${label == 'Dispatch Ride'
-                        ? 'dispatch'
-                        : label == 'Efata Executive'
-                        ? 'executive'
-                        : 'standard'}.png',
-                    width: 42,
-                    height: 32,
-                    fit: BoxFit.contain,
-                  )
-                else
-                  Icon(icon, color: EfataPalette.brandAccent, size: 32),
+                Image.asset(
+                  'assets/vehicles/side/${switch (label) {
+                    'Ride' => 'standard',
+                    'Efata Executive' => 'executive',
+                    'Dispatch Ride' => 'dispatch',
+                    'Send Goods' => 'goods',
+                    'Executive Bus Hire' => 'bus_hire',
+                    'Interstate Travel' => 'travel',
+                    _ => 'cargo',
+                  }}.png',
+                  width: (width - 12).clamp(76.0, 150.0),
+                  height: label == 'Dispatch Ride' ? 64 : 60,
+                  fit: BoxFit.contain,
+                  cacheWidth: 512,
+                  excludeFromSemantics: true,
+                ),
                 const SizedBox(height: 8),
                 Text(label, textAlign: TextAlign.center, style: labelStyle),
                 if (hint.isNotEmpty) ...[

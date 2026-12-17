@@ -794,3 +794,23 @@ screenshot-verified. Backend b2adafa and Admin 50164b2 were pushed to production
 branches; mobile e7fd6da was pushed to the feature branch. Promotions remain
 inactive until Admin configures them. Physical driver motion and a real paid
 booking were not exercised.
+
+## Side-view dashboard artwork and Dispatch switching
+Generated matching side/front/rear art for seven service identities: Standard,
+Executive, Dispatch, goods, executive bus hire, interstate travel and cargo.
+Original three front assets remain unchanged. Dashboard tiles use larger side
+images; booking rows use clear front images regardless of availability. Row
+backgrounds and unselected borders are transparent; selection adds a green
+outline. Prices remain readable when busy. New service detail previews allow
+front/side/rear viewing; rear car/bike variants are used for observations moving
+away on the map. All runtime variant assets are bundled under assets/vehicles.
+Choose a ride now lists Standard, Executive and Dispatch in that order,
+including a nonbookable Fare pending row when a class has no configured price.
+Dispatch row acts as a service switch even if busy: it retains route/payment/
+schedule, filters options and map to motorcycles, and keeps booking disabled
+until there are drivers and a valid fare. Entering Dispatch directly shows only
+Dispatch. Back to ride options restores the combined list. A race guard prevents
+an old availability response overwriting a changed service selection.
+Verification: whole-app analysis has no errors/warnings; all 65 Flutter tests
+passed, including busy-row visibility, selected outlines and view cycling.
+Android APK built; final install/review results are recorded separately.
