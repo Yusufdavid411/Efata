@@ -173,9 +173,9 @@ class DashboardStageState extends State<DashboardStage>
   Future<void> _centerBackground() async {
     if (!_mapMode) return;
     if (!widget.driver) {
-      final access = await LocationService.requestLocationAccess().catchError(
-        (_) => LocationAccessStatus.unavailable,
-      );
+      final access = await LocationService.requestLocationAccess(
+        automatic: true,
+      ).catchError((_) => LocationAccessStatus.unavailable);
       if (!mounted || access != LocationAccessStatus.granted) return;
       final position = await LocationService.getCurrentPosition().catchError(
         (_) => null,

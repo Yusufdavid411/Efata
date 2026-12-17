@@ -33,6 +33,19 @@ class EfataApiClient {
   final EfataTokenProvider _tokenProvider;
   final Uri _apiOrigin;
 
+  Future<Map<String, dynamic>> readNotifications() => _request(
+    'GET',
+    '/api/me',
+    query: const {'notifications': '1'},
+  ).timeout(const Duration(seconds: 15));
+  Future<void> markNotificationsRead(String before) async {
+    await _request(
+      'PATCH',
+      '/api/me',
+      body: {'notificationsReadBefore': before},
+    );
+  }
+
   Future<EfataAccount> getMe() async {
     final json = await _request('GET', '/api/me');
     return EfataAccount.fromJson(_map(json['account']));
@@ -44,7 +57,11 @@ class EfataApiClient {
   }
 
   Future<void> savePreferences(Map<String, bool> changes) async {
-    final json = await _request('PATCH', '/api/me', body: {'preferences': changes});
+    final json = await _request(
+      'PATCH',
+      '/api/me',
+      body: {'preferences': changes},
+    );
     final saved = _map(json['preferences']);
     if (changes.entries.any((entry) => saved[entry.key] != entry.value)) {
       throw const EfataApiException('preferences_not_saved', statusCode: 503);

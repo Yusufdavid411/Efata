@@ -1,3 +1,4 @@
+import '../../shared/widgets/location_welcome.dart';
 import 'package:logistics_app/core/controllers/app_settings_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:logistics_app/shared/theme/efata_corners.dart';
@@ -148,6 +149,7 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
     }
     EfataSession.instance.accountUid = account.uid;
     await appSettingsController.useAccount(account);
+    if (mounted) await LocationWelcome.showIfNeeded(context);
     if (mounted) {
       Navigator.of(
         context,

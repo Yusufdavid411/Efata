@@ -32,6 +32,7 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
   String? trackingOrderId;
   DateTime? _lastApiLocationPushAt;
   bool _withdrawing = false;
+  bool _starting = false;
 
   Future<void> _withdrawJob(String id) async {
     if (_withdrawing) return;
@@ -73,9 +74,11 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
   }
 
   Future<bool> startTransit(String id) async {
+    if (_starting) return false;
     final allowed = await ensureLocationPermission();
     if (!allowed) return false;
 
+    _starting = true;
     try {
       final position = await LocationService.getCurrentPosition();
 
@@ -86,6 +89,7 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
           heading: position.heading,
         );
       }
+      if (position == null) throw StateError('location_unavailable');
       await EfataApiClient.instance.transitionOrder(id, 'start');
 
       startLiveLocationTracking(id);
@@ -98,6 +102,8 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
         );
       }
       return false;
+    } finally {
+      _starting = false;
     }
   }
 
@@ -476,7 +482,11 @@ class _DriverActiveJobsScreenState extends State<DriverActiveJobsScreen> {
                 },
                 primaryAction: status == 'accepted'
                     ? _DriverJobAction(
-                        label: 'Start Transit',
+                        label:
+                            vehicleType == 'Ride' ||
+                                vehicleType == 'Efata Executive'
+                            ? 'Start ride'
+                            : 'Start trip',
                         icon: Icons.play_arrow_rounded,
                         onPressed: () async {
                           final started = await startTransit(orderId);
@@ -743,11 +753,17 @@ class _DriverJobSheetState extends State<_DriverJobSheet> {
             ),
           ),
           const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: widget.primaryAction.onPressed,
+            icon: Icon(widget.primaryAction.icon),
+            label: Text(widget.primaryAction.label),
+          ),
+          const SizedBox(height: 16),
           Row(
             children: [
               const Expanded(
                 child: Text(
-                  'Live Delivery',
+                  'Live trip',
                   style: TextStyle(
                     color: EfataPalette.ink,
                     fontSize: 20,
@@ -833,18 +849,19 @@ class _DriverJobSheetState extends State<_DriverJobSheet> {
             duration: const Duration(milliseconds: 180),
           ),
           const SizedBox(height: 12),
-          TextButton.icon(
-            onPressed: widget.onPhoto,
-            icon: const Icon(Icons.image_outlined),
-            label: const Text('Parcel photo'),
-          ),
+          if (showDetails)
+            TextButton.icon(
+              onPressed: widget.onPhoto,
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('Parcel photo'),
+            ),
           OutlinedButton.icon(
             onPressed: widget.onChat,
             icon: _ChatBadge(count: widget.unreadMessages),
             label: Text(widget.chatLabel),
           ),
           const SizedBox(height: 10),
-          if (widget.secondaryAction != null) ...[
+          if (showDetails && widget.secondaryAction != null) ...[
             OutlinedButton.icon(
               onPressed: widget.secondaryAction!.onPressed,
               icon: Icon(widget.secondaryAction!.icon),
@@ -852,11 +869,6 @@ class _DriverJobSheetState extends State<_DriverJobSheet> {
             ),
             const SizedBox(height: 10),
           ],
-          ElevatedButton.icon(
-            onPressed: widget.primaryAction.onPressed,
-            icon: Icon(widget.primaryAction.icon),
-            label: Text(widget.primaryAction.label),
-          ),
         ],
       ),
     );

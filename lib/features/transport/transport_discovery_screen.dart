@@ -1,5 +1,6 @@
 import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'package:flutter/material.dart';
+import '../../core/services/location_service.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../core/services/efata_api_client.dart';
@@ -63,6 +64,7 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
   Future<void> _useLocation({bool automatic = false}) async {
     setState(() => _locating = true);
     try {
+      if (automatic && LocationService.deferAutomaticRequests) return;
       final point = await transportDeviceLocation();
       if (!mounted) return;
       _location = point;
@@ -363,7 +365,7 @@ class _TransportDiscoveryScreenState extends State<TransportDiscoveryScreen> {
 
   @override
   Widget build(BuildContext context) => MapWorkspace(
-    title: Text(_passenger ? 'Interstate Travel' : 'Interstate Cargo'),
+    title: const Text('Parks near you'),
     actions: [
       if (!_passenger)
         FutureBuilder<Map<String, dynamic>>(

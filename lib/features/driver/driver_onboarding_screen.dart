@@ -152,6 +152,24 @@ class _DriverOnboardingScreenState extends State<DriverOnboardingScreen> {
               const Text(
                 'Complete each step separately. Efata reviews your vehicle evidence before approving it.',
               ),
+              if (profile['verificationNotes']?.toString().trim().isNotEmpty ==
+                      true &&
+                  profile['verificationStatus'] != 'approved')
+                Container(
+                  margin: const EdgeInsets.only(top: 16),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade50,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(
+                    'Correction needed\n${profile['verificationNotes']}',
+                    style: TextStyle(
+                      color: Colors.red.shade900,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 18),
               _step(
                 'Driver details',

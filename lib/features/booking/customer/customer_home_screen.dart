@@ -1,3 +1,4 @@
+import '../../../shared/widgets/notification_bell.dart';
 import '../../../shared/navigation/dashboard_stage.dart';
 
 import 'package:flutter/material.dart';
@@ -155,6 +156,7 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
                                       ),
                                 ),
                               ),
+                              const NotificationBell(),
                               DashboardBackgroundButton(
                                 mapMode: mapMode,
                                 onTap: toggle,

@@ -1,3 +1,4 @@
+import '../../shared/widgets/location_welcome.dart';
 import 'package:logistics_app/core/controllers/app_settings_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:logistics_app/core/services/app_notification_banner_service.dart';
@@ -54,6 +55,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       EfataSession.instance.accountUid = account.uid;
       await appSettingsController.useAccount(account);
+      if (mounted) await LocationWelcome.showIfNeeded(context);
       if (mounted) Navigator.pushReplacementNamed(context, access.homeRoute);
     } on EfataApiException catch (error) {
       EfataSession.instance.clear();

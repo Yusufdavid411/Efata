@@ -9,7 +9,10 @@ enum LocationAccessStatus {
 }
 
 class LocationService {
-  static Future<LocationAccessStatus> requestLocationAccess() async {
+  static bool deferAutomaticRequests = false;
+  static Future<LocationAccessStatus> requestLocationAccess({
+    bool automatic = false,
+  }) async {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
 
     if (!serviceEnabled) {
@@ -18,6 +21,10 @@ class LocationService {
 
     LocationPermission permission = await Geolocator.checkPermission();
 
+    if (automatic &&
+        deferAutomaticRequests &&
+        permission == LocationPermission.denied)
+      return LocationAccessStatus.denied;
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
     }

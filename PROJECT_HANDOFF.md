@@ -652,3 +652,50 @@ built successfully. Targeted analysis reported informational diagnostics only.
 The operator changed the application to incomplete during this fix; that status
 already permits sign-in in the prior app. This change also allows rejected
 applications to return for corrections without altering staff approval.
+
+## Dashboard notifications, email identity and trip controls (December 17)
+
+Passenger and driver dashboards include a notification bell backed by authenticated
+GET /api/me?notifications=1. Driver review updates are derived from the driver's
+own admin audit records, pending submission status and owned trip records.
+PATCH /api/me with notificationsReadBefore saves a server-validated read cutoff
+inside account preferences, so read state follows the account across devices.
+No new database table is needed. This is an in-app feed refreshed while the app
+is open; remote push to a terminated app remains separate.
+
+Company email now includes the existing official mark, EFATA Technologies sender
+name, EFATA subject prefix, preview text, HTML and plain-text versions, action
+and footer. Driver corrections include the staff note and link to verification.
+Staff status/failed inspection writes trigger best-effort mail after commit;
+email failure does not undo a review. Public /api/live?asset=logo serves the
+brand image for auth templates. Supabase Confirm sign up and Change email address
+templates were saved with matching branding and existing confirmation URLs.
+No real recipient email delivery has been tested for this version.
+
+The primary Start ride/Start trip action is near the top of the draggable job
+panel. Start requires an actual current position before changing trip state,
+then opens the existing native Google Navigation UI and streams driver location
+to the API. Additional photo/withdraw controls live under details. Native
+navigation uses Google's own location indicator; the consumer Maps custom car
+is not a Maps SDK marker asset. Physical movement/passenger synchronization
+still needs an authenticated two-device field test.
+
+Email/Google sign-in includes the EFATA location explanation with Later. Later
+suppresses automatic permission requests until an explicit location action.
+Interstate discovery is headed Parks near you and retains automatic GPS-based
+state discovery with manual fallback. Service tiles now have white translucent
+blurred surfaces with dark text, and driver earnings has a white glass treatment.
+Verification banners link to setup and display staff correction notes in red.
+
+Verification: all 62 Flutter tests passed; targeted and whole-app analysis found
+informational diagnostics only. The production-based backend's 30 tests passed.
+An isolated PostgreSQL check verified feed ownership and persistent read state
+alongside ride pricing, booking and matching. The updated APK build and live
+notification read still require completion before claiming a device walkthrough.
+
+The account email templates were saved successfully in live Supabase. Backend
+675438d deployed the notification feed, correction mail and logo endpoint.
+The public logo returned HTTP 200 image/png; the notification endpoint rejected
+unauthenticated access with HTTP 401. The ARM64 Android debug APK built. The
+62-test Flutter suite passed after updating the card contrast expectation for
+white glass; native navigation and physical movement still need a field test.

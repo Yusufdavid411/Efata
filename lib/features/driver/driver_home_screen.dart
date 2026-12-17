@@ -1,3 +1,5 @@
+import '../../shared/widgets/frosted_surface.dart';
+import '../../shared/widgets/notification_bell.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -31,6 +33,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   int currentIndex = 0;
   String verificationStatus = 'incomplete';
   bool profileCompleted = false;
+  String? _verificationNote;
   StreamSubscription<Position>? driverLocationSubscription;
   DateTime? _lastApiLocationPushAt;
   Timer? _availabilityRefresh;
@@ -76,11 +79,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           !isLoadingAvailability &&
           verificationStatus != 'approved' &&
           status == 'approved';
+      final note = profile?['verificationNotes']?.toString();
+      final correctionChanged =
+          !isLoadingAvailability &&
+          status != 'approved' &&
+          note?.trim().isNotEmpty == true &&
+          (note != _verificationNote || status != verificationStatus);
       final onlineChanged = isOnline != savedStatus;
       setState(() {
         isOnline = savedStatus;
         if (onlineChanged && !savedStatus) _mapPosition = null;
         verificationStatus = status;
+        _verificationNote = profile?['verificationNotes']?.toString();
         profileCompleted = account.profileCompleted;
         isLoadingAvailability = false;
       });
@@ -89,6 +99,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           _mapPosition == null &&
           _stage.currentState?.showingMap == true)
         unawaited(_loadDashboardLocation());
+      if (correctionChanged) {
+        AppNotificationBannerService.error(
+          note!,
+          title: 'Verification needs correction',
+        );
+      }
       if (justApproved) {
         AppNotificationBannerService.success(
           'You can now go online and receive jobs.',
@@ -106,9 +122,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
 
   Future<void> _loadDashboardLocation() async {
-    final access = await LocationService.requestLocationAccess().catchError(
-      (_) => LocationAccessStatus.unavailable,
-    );
+    final access = await LocationService.requestLocationAccess(
+      automatic: true,
+    ).catchError((_) => LocationAccessStatus.unavailable);
     if (!mounted) return;
     if (access != LocationAccessStatus.granted) return;
     setState(() => _dashboardLocationGranted = true);
@@ -325,7 +341,10 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         : status == 'pending'
         ? 'Awaiting review'
         : 'Driver approval required';
-    final message = !profileCompleted
+    final message =
+        (_verificationNote?.trim().isNotEmpty == true && status != 'approved')
+        ? 'Correction needed: $_verificationNote'
+        : !profileCompleted
         ? 'Add your vehicle and contact details so admin can verify your account.'
         : status == 'pending'
         ? 'Your documents were received. Allow 24 to 48 hours for review.'
@@ -336,9 +355,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       color: EfataPalette.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: !profileCompleted
-            ? () => Navigator.pushNamed(context, '/driverOnboarding')
-            : null,
+        onTap: () => Navigator.pushNamed(context, '/driverOnboarding'),
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
@@ -383,12 +400,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                         height: 1.35,
                       ),
                     ),
-                    if (!profileCompleted) ...[
+                    if (!approved) ...[
                       const SizedBox(height: 12),
                       Wrap(
                         children: [
                           Text(
-                            'Continue setup',
+                            'Review verification',
                             style: TextStyle(
                               color: color.shade800,
                               fontWeight: FontWeight.w900,
@@ -430,19 +447,26 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('driver-earnings'),
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const DriverEarningsScreen(),
+                  FrostedSurface(
+                    child: FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        foregroundColor: EfataPalette.ink,
                       ),
+                      key: const ValueKey('driver-earnings'),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const DriverEarningsScreen(),
+                        ),
+                      ),
+                      icon: const Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 19,
+                      ),
+                      label: const Text('Earnings'),
                     ),
-                    icon: const Icon(
-                      Icons.account_balance_wallet_outlined,
-                      size: 19,
-                    ),
-                    label: const Text('Earnings'),
                   ),
+                  const NotificationBell(driver: true),
                   DashboardBackgroundButton(
                     mapMode: mapMode,
                     onTap: () {

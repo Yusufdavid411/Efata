@@ -33,15 +33,22 @@ class RideBookingScreen extends StatefulWidget {
 }
 
 class _RideBookingScreenState extends State<RideBookingScreen> {
+  static const _rideClasses = <(String, String)>[
+    ('standard', 'Standard ride'),
+    ('executive', 'Efata Executive'),
+  ];
+
   _RidePlace? _pickup;
   _RidePlace? _dropoff;
   EfataRideQuote? _quote;
+  Map<String, EfataRideAvailability> _availability = const {};
   GoogleRouteResult? _route;
   String? _selectedClass;
   String _paymentMethod = 'Cash';
   DateTime? _scheduledFor;
   bool _loadingRoute = false;
   bool _booking = false;
+  bool _canRetryRouteOptions = true;
   String? _routeMessage;
   GoogleMapController? _mapController;
   final TextEditingController _locationSearch = TextEditingController();
@@ -208,7 +215,9 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
       if (_panel == BookingPanelStop.compact) _panel = BookingPanelStop.review;
       _loadingRoute = true;
       _routeMessage = null;
+      _canRetryRouteOptions = true;
       _quote = null;
+      _availability = const {};
     });
     try {
       if (pickup.latitude == dropoff.latitude &&
@@ -244,6 +253,9 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
         for (var i = 0; i < availabilityResults.length; i++)
           ['standard', 'executive'][i]: availabilityResults[i],
       };
+      if (mounted && version == _routeVersion) {
+        setState(() => _availability = availabilityByClass);
+      }
       final quote = await EfataApiClient.instance.quoteRide(
         pickup: pickup.label,
         pickupLat: pickup.latitude,
@@ -265,15 +277,12 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
                   );
           })
           .toList(growable: false);
-      final usableOptions = widget.onlyClass == null
-          ? ([...optionsWithAvailability]..sort(
-              (a, b) => (a.rideClass == 'standard' ? 0 : 1).compareTo(
-                b.rideClass == 'standard' ? 0 : 1,
-              ),
-            ))
-          : optionsWithAvailability
-                .where((option) => option.rideClass == widget.onlyClass)
-                .toList();
+      final usableOptions = [...optionsWithAvailability]
+        ..sort(
+          (a, b) => (a.rideClass == 'standard' ? 0 : 1).compareTo(
+            b.rideClass == 'standard' ? 0 : 1,
+          ),
+        );
       setState(() {
         _route = route;
         _quote = EfataRideQuote(
@@ -283,35 +292,74 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
           options: List<EfataRideOption>.unmodifiable(usableOptions),
         );
         _selectedClass = usableOptions
-            .where((option) => _scheduledFor != null || !option.isBusy)
+            .where((option) => !option.isBusy)
             .firstOrNull
             ?.rideClass;
       });
       unawaited(_fitRoute(route));
     } on EfataApiException catch (error) {
       if (!mounted || version != _routeVersion) return;
-      setState(
-        () => _routeMessage = switch (error.code) {
-          'ride_pricing_unavailable' =>
-            'Ride fares are not configured yet. Efata staff need to publish fares first.',
-          'ride_routing_unavailable' =>
-            'The route service is unavailable right now. Try again shortly.',
-          'no_ride_classes_available' =>
-            'No ride classes are available in this area yet.',
-          _ =>
-            'Ride options could not load. Check your connection and try again.',
-        },
+      final message = error.statusCode == 404
+          ? 'Ride pricing and booking are not available on the server yet.'
+          : switch (error.code) {
+              'ride_pricing_unavailable' =>
+                'Ride fares are not configured yet. Efata staff need to publish fares first.',
+              'ride_routing_unavailable' =>
+                'The route service is unavailable right now. Try again shortly.',
+              'no_ride_classes_available' =>
+                'No ride classes are available in this area yet.',
+              _ =>
+                'Ride options could not load. Check your connection and try again.',
+            };
+      _keepAvailabilityVisible(
+        message,
+        canRetry:
+            error.statusCode != 404 && error.code != 'ride_pricing_unavailable',
       );
     } catch (_) {
       if (!mounted || version != _routeVersion) return;
-      setState(
-        () => _routeMessage =
-            'Ride options could not load. Check your connection and try again.',
+      _keepAvailabilityVisible(
+        'Ride fares are temporarily unavailable. You can still check which ride classes have online drivers.',
       );
     } finally {
-      if (mounted && version == _routeVersion)
+      if (mounted && version == _routeVersion) {
         setState(() => _loadingRoute = false);
+      }
     }
+  }
+
+  void _keepAvailabilityVisible(String message, {bool canRetry = true}) {
+    final availability = _availability;
+    final fallbackOptions = _rideClasses
+        .map((entry) {
+          final result = availability[entry.$1];
+          return EfataRideOption(
+            rideClass: entry.$1,
+            name: entry.$2,
+            fare: 0,
+            nearbyDrivers: result?.driverCount ?? 0,
+            seats: 4,
+            search: result?.search ?? 'none',
+            searchRadiusKm: result?.radiusKm,
+          );
+        })
+        .toList(growable: false);
+    setState(() {
+      _routeMessage = message;
+      _canRetryRouteOptions = canRetry;
+      if (availability.isNotEmpty) {
+        _quote = EfataRideQuote(
+          id: '',
+          distanceMeters: ((_route?.distanceKm ?? 0) * 1000).round(),
+          durationSeconds: ((_route?.durationMinutes ?? 0) * 60).round(),
+          options: fallbackOptions,
+        );
+        _selectedClass ??= fallbackOptions
+            .where((option) => !option.isBusy)
+            .firstOrNull
+            ?.rideClass;
+      }
+    });
   }
 
   Future<void> _fitRoute(GoogleRouteResult route) async {
@@ -562,6 +610,7 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
     final pickup = _pickup;
     final dropoff = _dropoff;
     final options = _quote?.options ?? const <EfataRideOption>[];
+    final fareAvailable = _quote?.id.isNotEmpty == true;
     final selected = options
         .where((option) => option.rideClass == _selectedClass)
         .firstOrNull;
@@ -570,8 +619,7 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
         : LatLng(pickup.latitude, pickup.longitude);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final showPanel = !keyboard && _suggestions.isEmpty;
-    final canRequest =
-        selected != null && (!selected.isBusy || _scheduledFor != null);
+    final canRequest = selected != null && !selected.isBusy && fareAvailable;
     final hasPoints = pickup != null && dropoff != null;
     return MapWorkspace(
       title: Text(
@@ -724,10 +772,11 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
                           : hasPoints
                           ? 'Ride options'
                           : 'Plan your ride'),
-                  amount: selected == null ? null : _formatFare(selected.fare),
-                  action: selected == null
+                  amount: selected == null || !fareAvailable
                       ? null
-                      : FilledButton(
+                      : _formatFare(selected.fare),
+                  action: hasPoints
+                      ? FilledButton(
                           onPressed: canRequest && !_booking
                               ? () => _reviewAndBook(selected)
                               : null,
@@ -739,13 +788,18 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
                                   ),
                                 )
                               : Text(
-                                  _scheduledFor == null
+                                  !fareAvailable
+                                      ? 'Fare estimate unavailable'
+                                      : selected == null
+                                      ? 'No rides available in your state'
+                                      : _scheduledFor == null
                                       ? 'Request ${selected.name}'
                                       : 'Schedule ${selected.name}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                        ),
+                        )
+                      : null,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -762,14 +816,17 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
                       if (_routeMessage != null)
                         _MessageCard(
                           message: _routeMessage!,
-                          onRetry: _loadRouteAndQuote,
+                          onRetry: _canRetryRouteOptions
+                              ? _loadRouteAndQuote
+                              : null,
                         ),
                       const SizedBox(height: 12),
                       for (final option in options)
                         _RideOptionCard(
                           option: option,
                           selected: _selectedClass == option.rideClass,
-                          canBook: _scheduledFor != null || !option.isBusy,
+                          canBook: !option.isBusy,
+                          fareAvailable: fareAvailable,
                           onTap: () =>
                               setState(() => _selectedClass = option.rideClass),
                         ),
@@ -1002,11 +1059,13 @@ class _RideOptionCard extends StatelessWidget {
     required this.option,
     required this.selected,
     required this.canBook,
+    required this.fareAvailable,
     required this.onTap,
   });
   final EfataRideOption option;
   final bool selected;
   final bool canBook;
+  final bool fareAvailable;
   final VoidCallback onTap;
 
   @override
@@ -1052,7 +1111,7 @@ class _RideOptionCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       option.isBusy
-                          ? 'Busy · no eligible drivers in your state'
+                          ? 'No drivers online after searching your state'
                           : '${option.availabilityLabel} · ${option.seats} seats',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -1063,7 +1122,9 @@ class _RideOptionCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Text(
-                '₦${option.fare.toStringAsFixed(0)}',
+                fareAvailable
+                    ? '₦${option.fare.toStringAsFixed(0)}'
+                    : 'Fare pending',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                   color: canBook

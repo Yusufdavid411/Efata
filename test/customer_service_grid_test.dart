@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:logistics_app/shared/theme/efata_palette.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logistics_app/features/booking/customer/widgets/customer_service_grid.dart';
 
@@ -80,7 +81,7 @@ void main() {
           );
           for (final label in services) {
             final text = tester.widget<Text>(find.text(label));
-            if (dark) expect(text.style?.color, Colors.white);
+            expect(text.style?.color, EfataPalette.ink);
             expect(text.maxLines, isNull);
           }
         }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../shared/widgets/frosted_surface.dart';
 
 import '../../../../shared/theme/efata_corners.dart';
 import '../../../../shared/theme/efata_palette.dart';
@@ -31,7 +32,7 @@ class CustomerServiceGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final labelStyle = theme.textTheme.labelLarge!.copyWith(
-      color: mapMode ? Colors.white : EfataPalette.ink,
+      color: EfataPalette.ink,
       fontWeight: FontWeight.w800,
       height: 1.2,
     );
@@ -115,7 +116,7 @@ class _ServiceGroup extends StatelessWidget {
         Text(
           title,
           style: theme.textTheme.titleSmall?.copyWith(
-            color: mapMode ? Colors.white : EfataPalette.ink,
+            color: EfataPalette.ink,
             fontWeight: FontWeight.w900,
             fontSize: 16,
             letterSpacing: .65,
@@ -172,8 +173,8 @@ class _ServiceGroup extends StatelessWidget {
       constraints: BoxConstraints(
         minHeight: services.length == 2 ? 94 : width.clamp(96.0, 116.0),
       ),
-      child: Material(
-        color: mapMode ? const Color(0xDA163D40) : const Color(0xFFF1F5F4),
+      child: FrostedSurface(
+        color: mapMode ? const Color(0xC7FFFFFF) : const Color(0xFFF1F5F4),
         shape: RoundedRectangleBorder(
           borderRadius: EfataCorners.card,
           side: BorderSide(
@@ -188,13 +189,7 @@ class _ServiceGroup extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  icon,
-                  color: mapMode
-                      ? const Color(0xFF9BFFD7)
-                      : EfataPalette.brandAccent,
-                  size: 32,
-                ),
+                Icon(icon, color: EfataPalette.brandAccent, size: 32),
                 const SizedBox(height: 8),
                 Text(label, textAlign: TextAlign.center, style: labelStyle),
                 if (hint.isNotEmpty) ...[
@@ -203,7 +198,7 @@ class _ServiceGroup extends StatelessWidget {
                     hint,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: mapMode ? Colors.white : EfataPalette.inkMuted,
+                      color: EfataPalette.inkMuted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
