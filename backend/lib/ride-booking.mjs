@@ -32,9 +32,12 @@ export function createRideBooking({ pool, account, requireAdmin, findRideDrivers
           !['baseKobo','perKmKobo','perMinuteKobo','minimumKobo'].every(k => Number.isSafeInteger(body[k]) && body[k]>=0 && body[k]<=100000000) || body.minimumKobo===0) {
           throw new ApiError(400,'invalid_ride_price');
         }
-        await client.query(`insert into efata.ride_prices values($1,$2,$3,$4,$5,$6,now())
+        await client.query(`insert into efata.ride_prices(ride_class,base_kobo,per_km_kobo,per_minute_kobo,minimum_kobo,enabled,updated_at) values($1,$2,$3,$4,$5,$6,now())
           on conflict(ride_class) do update set base_kobo=$2,per_km_kobo=$3,per_minute_kobo=$4,minimum_kobo=$5,enabled=$6,updated_at=now()`,
           [body.rideClass,body.baseKobo,body.perKmKobo,body.perMinuteKobo,body.minimumKobo,body.enabled]);
+        const promotion = body.promotion ?? {enabled:false};
+        if (typeof promotion.enabled !== 'boolean' || (promotion.enabled && (!Number.isInteger(promotion.percent) || promotion.percent<1 || promotion.percent>100 || !Number.isSafeInteger(promotion.capKobo) || promotion.capKobo<1 || promotion.capKobo>100000000 || !Number.isFinite(Date.parse(promotion.expiresAt)) || Date.parse(promotion.expiresAt)<=Date.now()))) throw new ApiError(400,'invalid_ride_promotion');
+        await client.query('update efata.ride_prices set promotion=$2::jsonb where ride_class=$1',[body.rideClass,JSON.stringify(promotion)]);
         await client.query(`insert into efata.admin_logs(admin_id,action,target_type,target_id,metadata)
           values($1,'ride-price','ride-price',null,$2::jsonb)`,[admin.id,JSON.stringify(body)]);
         await client.query('commit');
@@ -58,8 +61,11 @@ export function createRideBooking({ pool, account, requireAdmin, findRideDrivers
         if(nearest) {
           try { pickupSeconds = (await route(nearest, body.pickup)).durationSeconds; } catch { /* A missing pickup route must not invent an arrival time. */ }
         }
-        return {pickupSeconds,rideClass:rate.ride_class,name:rate.ride_class==='dispatch'?'Dispatch Ride':rate.ride_class==='standard'?'Standard ride':'Efata Executive',
-          fare:calculateRideFare(rate,journey.distanceMeters,journey.durationSeconds)/100,
+        const originalKobo = calculateRideFare(rate,journey.distanceMeters,journey.durationSeconds);
+        const promo = rate.promotion;
+        const discountKobo = promo?.enabled && Date.parse(promo.expiresAt)>Date.now() ? Math.min(Math.max(0,originalKobo-1), promo.capKobo, Math.round(originalKobo*promo.percent/100)) : 0;
+        return {originalFare:originalKobo/100,discountPercent:discountKobo?promo.percent:0,promotionEndsAt:discountKobo?promo.expiresAt:null,pickupSeconds,rideClass:rate.ride_class,name:rate.ride_class==='dispatch'?'Dispatch Ride':rate.ride_class==='standard'?'Standard ride':'Efata Executive',
+          fare:(originalKobo-discountKobo)/100,
           nearbyDrivers:availability.driverCount,seats:rate.ride_class==='dispatch'?0:4,search:availability.search,searchRadiusKm:availability.radiusKm};
       }));
       const result = await pool.query(`insert into efata.ride_quotes(customer_id,pickup,dropoff,distance_meters,duration_seconds,options,expires_at)
