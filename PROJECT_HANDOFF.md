@@ -330,6 +330,21 @@ Review in one record. The signed-in Pixel driver had an in-transit job and an
 existing pending record. No synthetic documents were submitted to that account.
 Vercel confirmed removal of the temporary automation bypass.
 
+## Ride option screen (December 16)
+
+The ride map keeps Standard ride and Efata Executive options visible when fare
+loading fails, and shows each class's online-driver count/search result from the
+state-wide availability endpoint. A class with no eligible online drivers is
+disabled. The bottom request/schedule action remains visible in the review
+panel, but stays disabled until a real fare quote is available. The client
+requests `/api/ride-booking` for quotes and booking; that handler and the
+admin-managed local-ride fare configuration are not present in this repository,
+so the UI must not invent prices or submit a ride until those backend pieces
+exist. The screen distinguishes a missing server route from a connection
+failure and hides Retry when the server route or fare configuration is missing.
+This local UI change was analyzed with Dart; it has not been built or checked on
+an emulator.
+
 ## Merchant, cargo quote, and ticket test pilots (December 11)
 
 The live catalog remains separate; these changes are local and not deployed.
@@ -558,3 +573,82 @@ installed and cold-started on emulators 5554 and 5556. Both stopped at sign-in
 after the final update. The earlier build showed the passenger Ride panel on
 5554 and the driver dashboard on 5556. Final signed-in badge rendering, live
 cross-device sync, and live bookings remain unverified.
+
+## Local ride pricing and booking implementation (December 16)
+
+This supersedes the earlier note that `/api/ride-booking` is absent. The endpoint
+now provides authenticated quotes and booking, plus Admin-only price reads and
+writes. The separate Admin repository adds a Ride prices tab for Standard and
+Executive base fare, per-kilometre, per-minute, minimum fare and enabled state.
+Values are entered in naira and stored in integer kobo. No sample rates are
+published automatically. Five-minute quotes snapshot the server route and price;
+booking locks a passenger-owned quote and returns the same order on an identical
+retry. It rechecks online availability and enabled status before creating a job.
+Cash and Bank Transfer use the existing driver payment collection flow.
+
+Apply `20261216000300_local_rides.sql` after the existing driver ride-class
+migration before deploying this backend. Set `EFATA_GOOGLE_ROUTES_API_KEY` on the
+server to an authorized Routes API key. Client route distances and prices are
+never used to charge a booking. Rates must be saved and enabled in Admin before
+quotes can succeed. Ride requests carry a separate ride_class; discovery and
+acceptance enforce that class, recent approved online GPS, the pickup state and
+the first nonempty search band (35/75/150 km, then statewide). Scheduled requests
+become discoverable 30 minutes before pickup. Future rides store a requested
+pickup time; this does not reserve a particular driver in advance.
+
+Verification: 41 backend tests passed. An isolated PostgreSQL engine applied the
+core, ride-class and local-rides schemas and exercised Admin rate publication,
+server-computed fares, booking retries, class isolation, nearest-band job
+visibility and acceptance. Admin lint and production build passed using official
+Node 24. The production database, server configuration and Admin have not been
+updated for this implementation; authenticated live booking remains unverified.
+
+The updated Android debug APK built successfully; targeted Flutter analysis had
+no errors or warnings (three existing informational diagnostics). Search widening
+was also exercised after the nearest driver became busy. No production rollout
+was performed as part of these checks.
+
+## Live ride service activation (December 17, 2026)
+
+The live Supabase SQL editor successfully applied the ride-class and local-ride
+schema additions, including orders.payment_destination. No fares or synthetic
+orders were inserted. Production-based backend commits c8b074a and a963e59 were
+pushed to master and deployed by Vercel; Admin ef5c128 and f26fcd9 were pushed to
+main and deployed. The existing Routes-only Google key was saved as production
+EFATA_GOOGLE_ROUTES_API_KEY without changing its Google restrictions.
+
+Authenticated Admin loaded both empty fare forms at
+https://admin.efata.io/#ride-prices. Its Check routing action returned
+“Routing connected. Road distance and journey time are available.” The live
+ride endpoint rejects unauthenticated access. Admin can assign approved drivers
+to Standard/Executive inside driver review. Changing class sets them offline.
+The signed-in Admin currently has one rejected motorcycle application; do not
+approve it merely to make a ride test possible. A live booking still requires
+Admin-entered rates and a genuinely approved online eligible driver.
+
+Deployment used isolated production-based clones in /tmp rather than merging
+the feature branch wholesale. Preserve upstream email confirmation and Admin
+Users scoping fixes when reconciling this working branch. Availability is served
+through /api/ride-booking?endpoint=availability with a Vercel rewrite so the
+backend remains within the function allowance. Production release verification:
+29 backend tests, isolated PostgreSQL fare/booking/matching checks, Admin ESLint
+and Vite build passed. No live ride request or price publication was performed.
+
+## Sign-in correction and public help (December 17)
+
+Rejected driver verification no longer blocks an otherwise active account from
+signing in via email or Google. Suspended verification and non-active account
+status still block access. Approved verification is still required for going
+online, discovering jobs and accepting them; this change grants no job eligibility.
+Login includes Get sign-in help, with public FAQs and a reviewable email draft
+plus a copyable support address. The address comes from the website source
+(hello@efata.ng), overridable at build time by EFATA_SUPPORT_EMAIL; email delivery
+has not been exercised. No support message is sent automatically. A live
+read-only account check confirmed active account status with rejected verification
+and a staff correction note; account status and review findings were not changed.
+
+The three targeted login/access/help tests passed and the Android debug APK
+built successfully. Targeted analysis reported informational diagnostics only.
+The operator changed the application to incomplete during this fix; that status
+already permits sign-in in the prior app. This change also allows rejected
+applications to return for corrections without altering staff approval.

@@ -14,9 +14,7 @@ class AccountAccess {
   final String? driverVerificationStatus;
 
   bool get isBlocked =>
-      accountStatus != 'active' ||
-      driverVerificationStatus == 'suspended' ||
-      driverVerificationStatus == 'rejected';
+      accountStatus != 'active' || driverVerificationStatus == 'suspended';
 
   String get homeRoute => role == 'driver' ? '/driverHome' : '/customerHome';
 

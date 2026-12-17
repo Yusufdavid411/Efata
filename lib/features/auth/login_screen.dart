@@ -8,6 +8,7 @@ import '../../core/services/account_access_service.dart';
 import 'role_selection_screen.dart';
 import 'google_sign_in_button.dart';
 import 'auth_heading.dart';
+import 'login_support_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -62,7 +63,7 @@ class _LoginScreenState extends State<LoginScreen> {
         'invalid_credentials' => 'Incorrect email or password.',
         'email_not_confirmed' => 'Confirm your email before signing in.',
         'account_unavailable' =>
-          'This account is unavailable. Contact support.',
+          'This account cannot sign in. Tap Get sign-in help below to contact Efata.',
         _ => 'EFATA sign-in is unavailable for this account.',
       }, title: 'Login failed');
     } catch (e) {
@@ -172,6 +173,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => LoginSupportScreen(
+                            email: emailController.text.trim(),
+                          ),
+                        ),
+                      ),
+                      icon: const Icon(Icons.support_agent_outlined),
+                      label: const Text('Get sign-in help'),
                     ),
                     const SizedBox(height: 18),
                     Center(
