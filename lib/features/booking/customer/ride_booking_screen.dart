@@ -32,7 +32,8 @@ class RideBookingScreen extends StatefulWidget {
   State<RideBookingScreen> createState() => _RideBookingScreenState();
 }
 
-class _RideBookingScreenState extends State<RideBookingScreen> {
+class _RideBookingScreenState extends State<RideBookingScreen>
+    with TickerProviderStateMixin {
   List<(String, String)> get _rideClasses => widget.onlyClass == 'dispatch'
       ? const [('dispatch', 'Dispatch Ride')]
       : const <(String, String)>[
@@ -57,6 +58,41 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   Timer? _searchDebounce;
   Timer? _vehiclesTimer;
   bool _refreshingVehicles = false;
+  final Map<String, BitmapDescriptor> _vehicleIcons = {};
+  Map<String, LatLng> _vehicleFrom = {}, _vehicleTo = {};
+  late final AnimationController _vehicleMotion =
+      AnimationController(vsync: this, duration: const Duration(seconds: 3))
+        ..addListener(() {
+          if (mounted) setState(() {});
+        });
+  LatLng _vehiclePosition(Map<String, dynamic> vehicle) {
+    final id = vehicle['id'].toString();
+    final target =
+        _vehicleTo[id] ??
+        LatLng(
+          (vehicle['lat'] as num).toDouble(),
+          (vehicle['lng'] as num).toDouble(),
+        );
+    final from = _vehicleFrom[id] ?? target;
+    final progress = Curves.easeInOut.transform(_vehicleMotion.value);
+    return LatLng(
+      from.latitude + (target.latitude - from.latitude) * progress,
+      from.longitude + (target.longitude - from.longitude) * progress,
+    );
+  }
+
+  Future<void> _loadVehicleIcons() async {
+    for (final service in ['standard', 'executive', 'dispatch']) {
+      final icon = await BitmapDescriptor.asset(
+        const ImageConfiguration(size: Size(44, 44)),
+        'assets/vehicles/$service.png',
+        width: 44,
+        height: 44,
+      );
+      if (mounted) setState(() => _vehicleIcons[service] = icon);
+    }
+  }
+
   List<PlaceSuggestion> _suggestions = [];
   bool _editingPickup = false;
   bool _locationGranted = false;
@@ -68,6 +104,7 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   void initState() {
     super.initState();
     _scheduledFor = widget.scheduledFor;
+    unawaited(_loadVehicleIcons());
     _vehiclesTimer = Timer.periodic(
       const Duration(seconds: 15),
       (_) => _refreshVehicles(),
@@ -84,6 +121,7 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
   void dispose() {
     _searchDebounce?.cancel();
     _vehiclesTimer?.cancel();
+    _vehicleMotion.dispose();
     _locationSearch.dispose();
     super.dispose();
   }
@@ -103,6 +141,21 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
         ),
       );
       if (mounted && identical(pickup, _pickup)) {
+        final old = {
+          for (final availability in _availability.values)
+            for (final vehicle in availability.vehicles)
+              vehicle['id'].toString(): _vehiclePosition(vehicle),
+        };
+        _vehicleFrom = old;
+        _vehicleTo = {
+          for (final availability in results)
+            for (final vehicle in availability.vehicles)
+              vehicle['id'].toString(): LatLng(
+                (vehicle['lat'] as num).toDouble(),
+                (vehicle['lng'] as num).toDouble(),
+              ),
+        };
+        _vehicleMotion.forward(from: 0);
         setState(() {
           _availability = {
             for (var i = 0; i < results.length; i++)
@@ -517,9 +570,21 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
     final quote = _quote;
     if (quote == null || (option.isBusy && _scheduledFor == null) || _booking)
       return;
+    await _mapController?.animateCamera(
+      CameraUpdate.newLatLngZoom(
+        LatLng(_pickup!.latitude, _pickup!.longitude),
+        16,
+      ),
+    );
+    if (!mounted) return;
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      barrierColor: Colors.transparent,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 450),
+        reverseDuration: Duration(milliseconds: 280),
+      ),
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
         child: Padding(
@@ -530,11 +595,23 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
             children: [
               Text(
                 _scheduledFor == null
-                    ? 'Review your ride'
+                    ? 'Confirm pickup spot'
                     : 'Review scheduled ride',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 8),
+              const Text('Check the pickup pin on the map before requesting.'),
+              TextButton.icon(
+                onPressed: () {
+                  Navigator.pop(sheetContext, false);
+                  setState(() {
+                    _editingPickup = true;
+                  });
+                },
+                icon: const Icon(Icons.edit_location_alt_outlined),
+                label: const Text('Change pickup'),
+              ),
+              const SizedBox(height: 8),
               _ReviewLine(
                 icon: Icons.circle_outlined,
                 label: 'Pickup',
@@ -580,7 +657,9 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
               FilledButton(
                 onPressed: () => Navigator.pop(sheetContext, true),
                 child: Text(
-                  _scheduledFor == null ? 'Request ride' : 'Schedule ride',
+                  _scheduledFor == null
+                      ? 'Confirm order'
+                      : 'Confirm scheduled order',
                 ),
               ),
             ],
@@ -747,20 +826,27 @@ class _RideBookingScreenState extends State<RideBookingScreen> {
                       if (vehicle['lat'] is num && vehicle['lng'] is num)
                         Marker(
                           markerId: MarkerId('available-${vehicle['id']}'),
-                          position: LatLng(
-                            (vehicle['lat'] as num).toDouble(),
-                            (vehicle['lng'] as num).toDouble(),
-                          ),
-                          icon: BitmapDescriptor.defaultMarkerWithHue(
-                            BitmapDescriptor.hueCyan,
-                          ),
+                          position: _vehiclePosition(vehicle),
+                          flat: true,
+                          rotation:
+                              (_selectedClass ?? widget.onlyClass) == 'dispatch'
+                              ? 0
+                              : 180,
+                          anchor: const Offset(.5, .5),
+                          icon:
+                              _vehicleIcons[_selectedClass ??
+                                  (widget.onlyClass == 'dispatch'
+                                      ? 'dispatch'
+                                      : 'standard')] ??
+                              BitmapDescriptor.defaultMarkerWithHue(
+                                BitmapDescriptor.hueCyan,
+                              ),
                           infoWindow: InfoWindow(
                             title: widget.onlyClass == 'dispatch'
                                 ? 'Available dispatch rider'
                                 : 'Available driver',
                           ),
                         ),
-
                     if (pickup != null)
                       Marker(
                         markerId: const MarkerId('pickup'),
@@ -1178,14 +1264,12 @@ class _RideOptionCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              Icon(
-                option.rideClass == 'dispatch'
-                    ? Icons.two_wheeler_rounded
-                    : option.rideClass == 'executive'
-                    ? Icons.directions_car_filled_outlined
-                    : Icons.local_taxi_outlined,
-                size: 30,
-                color: canBook ? EfataPalette.brandAccent : theme.disabledColor,
+              Image.asset(
+                'assets/vehicles/${option.rideClass}.png',
+                width: 58,
+                height: 58,
+                fit: BoxFit.contain,
+                opacity: AlwaysStoppedAnimation(canBook ? 1.0 : .35),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1196,6 +1280,21 @@ class _RideOptionCard extends StatelessWidget {
                       Text(
                         'Pickup ~${(option.pickupSeconds! / 60).ceil()} min',
                         style: theme.textTheme.bodySmall,
+                      ),
+                    if (option.discountPercent > 0)
+                      Text(
+                        '${option.discountPercent}% off · promo applied',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: EfataPalette.brandAccent,
+                        ),
+                      ),
+                    if (option.originalFare != null &&
+                        option.originalFare! > option.fare)
+                      Text(
+                        '₦${option.originalFare!.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          decoration: TextDecoration.lineThrough,
+                        ),
                       ),
                     Text(
                       option.name,

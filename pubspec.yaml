@@ -70,6 +70,7 @@ flutter:
   assets:
     - assets/auth/google-logo.png
     - assets/brand/efata-logo.png
+    - assets/vehicles/
     - assets/data/country_states.json
     - assets/data/country_names.json
 

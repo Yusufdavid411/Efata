@@ -760,3 +760,26 @@ dispatch migration, fare, anonymous positions, booking and class isolation.
 Whole app analysis found no errors/warnings (existing informational diagnostics).
 Remaining: smoothly interpolated 3D vehicle sprites, promotions, and the full
 video-inspired pickup-confirmation animation have not been completed.
+
+## Vehicle artwork, map motion, promotions and pickup confirmation
+Original transparent vehicle artwork generated with image_gen now lives in
+assets/vehicles for Standard, Executive and Dispatch. It is used by dashboard
+shortcuts, fare choices and flat map markers. Vehicles interpolate between
+received approximate observations over three seconds; new observations arrive
+every 15 seconds, so this is observed-position smoothing, not road-snapped live
+navigation. No fabricated drivers or synthetic movement are inserted.
+Pickup review now zooms to the pickup and animates a transparent-barrier
+confirmation panel; Change pickup returns to the inline pickup editor.
+Promotions are per ride class, automatic, with percentage, a maximum naira
+discount and expiry configured in Admin pricing. Quotes retain original fare
+and discounted fare for their five-minute validity. There is no redemption
+count or coupon-code support in this version. A booking retains at least one
+kobo because orders require a positive amount. Promotions default to disabled.
+Migration 20261217000200_ride_promotions applied successfully in production.
+Six backend unit tests passed. Isolated PostgreSQL verified capped discount,
+disabled promotion, dispatch booking and class isolation. Of 62 Flutter tests,
+only an obsolete motorcycle-icon assertion failed after artwork replacement;
+removing it left both targeted grid tests passing (other 61 already passed).
+Admin Vite build passed. Emulator Pro was restarted with SwiftShader after a
+saved-state/window problem; identical saved positions were separated in its
+window settings. APK install and final device checks are recorded separately.

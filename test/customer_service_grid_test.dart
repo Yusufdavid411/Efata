@@ -46,7 +46,6 @@ void main() {
     final tapped = <String>[];
     await tester.pumpWidget(grid(340, 1, false, tapped));
     expect(find.text('Schedule Pickup'), findsNothing);
-    expect(find.byIcon(Icons.two_wheeler_rounded), findsOneWidget);
     expect(find.text('Loads & moves'), findsOneWidget);
     for (final group in [
       ['Ride', 'Efata Executive'],

@@ -109,6 +109,8 @@ class EfataRideOption {
     required this.nearbyDrivers,
     required this.seats,
     this.pickupSeconds,
+    this.originalFare,
+    this.discountPercent = 0,
     this.search = 'none',
     this.searchRadiusKm,
   });
@@ -116,6 +118,8 @@ class EfataRideOption {
   final String rideClass;
   final String name;
   final double fare;
+  final double? originalFare;
+  final int discountPercent;
   final int? pickupSeconds;
   final int nearbyDrivers;
   final int seats;
@@ -130,6 +134,8 @@ class EfataRideOption {
     rideClass: rideClass,
     name: name,
     fare: fare,
+    originalFare: originalFare,
+    discountPercent: discountPercent,
     pickupSeconds: pickupSeconds,
     nearbyDrivers: nearbyDrivers ?? this.nearbyDrivers,
     seats: seats,
@@ -151,6 +157,8 @@ class EfataRideOption {
         rideClass: json['rideClass']?.toString() ?? '',
         name: json['name']?.toString() ?? '',
         fare: _doubleValue(json['fare']) ?? 0,
+        originalFare: _doubleValue(json['originalFare']),
+        discountPercent: _intValue(json['discountPercent']) ?? 0,
         pickupSeconds: _intValue(json['pickupSeconds']),
         nearbyDrivers: _intValue(json['nearbyDrivers']) ?? 0,
         seats: _intValue(json['seats']) ?? 4,
