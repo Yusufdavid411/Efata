@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:logistics_app/core/models/efata_api_models.dart';
 import 'package:logistics_app/features/booking/customer/customer_home_screen.dart';
-import 'package:logistics_app/features/booking/customer/simple_order_form.dart';
 import 'package:logistics_app/shared/navigation/dashboard_stage.dart';
 import 'package:logistics_app/shared/theme/efata_theme.dart';
 import 'package:logistics_app/shared/widgets/trip_card.dart';
@@ -86,16 +85,11 @@ void main() {
       );
       await advance();
       expect(find.text('Selected pickup location'), findsOneWidget);
-      await tester.tap(find.byTooltip('Send instead'));
+      expect(find.byTooltip('Send instead'), findsNothing);
+      await tester.tap(find.byType(BackButton));
       await advance();
-      await tester.tap(find.text('Switch'));
+      await tester.tap(find.text('Send Goods'));
       await advance();
-      expect(
-        tester
-            .widget<SimpleOrderForm>(find.byType(SimpleOrderForm))
-            .initialPickupLat,
-        9.08,
-      );
       expect(find.text('Moving home?'), findsOneWidget);
       expect(tester.state(find.byType(GoogleMap)), same(map));
       await tester.tap(find.text('Moving home?'));

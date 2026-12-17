@@ -29,7 +29,7 @@ void main() {
     ),
   );
   testWidgets(
-    'busy ride retains colour and price without a visible border or booking tap',
+    'busy ride is moderately faded with readable price and no booking tap',
     (tester) async {
       var taps = 0;
       await tester.pumpWidget(option('standard', tap: () => taps++));
@@ -46,7 +46,7 @@ void main() {
     },
   );
   testWidgets(
-    'selected ride has green outline; busy Dispatch remains a service switch',
+    'selected ride has green outline; busy Dispatch cannot be requested',
     (tester) async {
       var taps = 0;
       await tester.pumpWidget(
@@ -60,7 +60,7 @@ void main() {
       );
       await tester.pumpWidget(option('dispatch', tap: () => taps++));
       await tester.tap(find.text('Dispatch Ride'));
-      expect(taps, 1);
+      expect(taps, 0);
     },
   );
   testWidgets('vehicle preview cycles front, side and rear artwork', (

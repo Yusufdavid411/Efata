@@ -1,3 +1,4 @@
+import '../../../shared/widgets/map_overlay_hit_gate.dart';
 import '../../../shared/widgets/notification_bell.dart';
 import '../../../shared/navigation/dashboard_stage.dart';
 
@@ -133,84 +134,87 @@ class _CustomerHomeScreenState extends State<CustomerHomeScreen> {
               constraints: const BoxConstraints(maxWidth: 660),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 96),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    DashboardMotion(
-                      edge: AxisDirection.up,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'Ready to go?',
-                                  style: theme.textTheme.headlineSmall
-                                      ?.copyWith(
-                                        color: mapMode
-                                            ? Colors.white
-                                            : const Color(0xFF122525),
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: -.6,
-                                      ),
-                                ),
-                              ),
-                              const NotificationBell(),
-                              DashboardBackgroundButton(
-                                mapMode: mapMode,
-                                onTap: toggle,
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          FilledButton.tonalIcon(
-                            onPressed: _scheduleService,
-                            icon: const Icon(
-                              Icons.calendar_month_outlined,
-                              size: 20,
-                            ),
-                            label: const Text('Schedule'),
-                          ),
-                          const SizedBox(height: 18),
-                        ],
-                      ),
-                    ),
-                    DashboardMotion(
-                      child: CustomerServiceGrid(
-                        mapMode: mapMode,
-                        sendGoods: _sendGoods,
-                        openTravel: () => _discover(TransportService.passenger),
-                        openCargo: () => _discover(TransportService.cargo),
-                        openRide: () => _open(const RideBookingScreen()),
-                        openDispatch: _sendDispatch,
-                        openExecutive: () => _open(
-                          const RideBookingScreen(onlyClass: 'executive'),
-                        ),
-                        openExecutiveBus: () =>
-                            _open(const SimpleOrderForm(busHire: true)),
-                      ),
-                    ),
-                    if (_transportBookingsPilot) ...[
-                      const SizedBox(height: 20),
+                child: MapOverlayContent(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                       DashboardMotion(
-                        child: Material(
-                          borderRadius: BorderRadius.circular(18),
-                          child: PassengerBookingsSection(
-                            readBookings:
-                                EfataApiClient.instance.readTransportBookings,
-                            readCommunications: EfataApiClient
-                                .instance
-                                .readTransportBookingMessages,
-                            sendMessage: EfataApiClient
-                                .instance
-                                .sendTransportBookingMessage,
-                            refreshVersion: _tripRefreshVersion,
-                          ),
+                        edge: AxisDirection.up,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'Ready to go?',
+                                    style: theme.textTheme.headlineSmall
+                                        ?.copyWith(
+                                          color: mapMode
+                                              ? Colors.white
+                                              : const Color(0xFF122525),
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: -.6,
+                                        ),
+                                  ),
+                                ),
+                                const NotificationBell(),
+                                DashboardBackgroundButton(
+                                  mapMode: mapMode,
+                                  onTap: toggle,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            FilledButton.tonalIcon(
+                              onPressed: _scheduleService,
+                              icon: const Icon(
+                                Icons.calendar_month_outlined,
+                                size: 20,
+                              ),
+                              label: const Text('Schedule'),
+                            ),
+                            const SizedBox(height: 18),
+                          ],
                         ),
                       ),
+                      DashboardMotion(
+                        child: CustomerServiceGrid(
+                          mapMode: mapMode,
+                          sendGoods: _sendGoods,
+                          openTravel: () =>
+                              _discover(TransportService.passenger),
+                          openCargo: () => _discover(TransportService.cargo),
+                          openRide: () => _open(const RideBookingScreen()),
+                          openDispatch: _sendDispatch,
+                          openExecutive: () => _open(
+                            const RideBookingScreen(onlyClass: 'executive'),
+                          ),
+                          openExecutiveBus: () =>
+                              _open(const SimpleOrderForm(busHire: true)),
+                        ),
+                      ),
+                      if (_transportBookingsPilot) ...[
+                        const SizedBox(height: 20),
+                        DashboardMotion(
+                          child: Material(
+                            borderRadius: BorderRadius.circular(18),
+                            child: PassengerBookingsSection(
+                              readBookings:
+                                  EfataApiClient.instance.readTransportBookings,
+                              readCommunications: EfataApiClient
+                                  .instance
+                                  .readTransportBookingMessages,
+                              sendMessage: EfataApiClient
+                                  .instance
+                                  .sendTransportBookingMessage,
+                              refreshVersion: _tripRefreshVersion,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

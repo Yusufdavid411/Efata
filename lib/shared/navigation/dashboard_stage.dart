@@ -1,3 +1,4 @@
+import '../widgets/map_overlay_hit_gate.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -214,7 +215,7 @@ class DashboardStageState extends State<DashboardStage>
           fit: StackFit.expand,
           children: [
             IgnorePointer(
-              ignoring: detail == null || _closing || _changing,
+              ignoring: (detail == null && !showMap) || _closing || _changing,
               child: ValueListenableBuilder<GoogleMap?>(
                 valueListenable: _layer,
                 builder: (context, map, _) => GoogleMap(
@@ -286,7 +287,10 @@ class DashboardStageState extends State<DashboardStage>
                       child: IndexedStack(
                         index: widget.index,
                         children: [
-                          widget.home(_mapMode, _toggle),
+                          MapOverlayHitGate(
+                            enabled: showMap,
+                            child: widget.home(_mapMode, _toggle),
+                          ),
                           DashboardMotion(
                             child: KeyedSubtree(
                               key: ValueKey(_historyVersion),

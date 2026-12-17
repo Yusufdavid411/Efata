@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/efata_palette.dart';
 
 /// A circular photo that distinguishes loading, no photo, and a failed load.
 class ProfilePhoto extends StatelessWidget {
@@ -23,19 +24,27 @@ class ProfilePhoto extends StatelessWidget {
     );
     return SizedBox.square(
       dimension: size,
-      child: ClipOval(
-        child: provider == null
-            ? fallback
-            : Image(
-                image: provider,
-                fit: BoxFit.cover,
-                semanticLabel: 'Profile photo',
-                frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
-                    wasSynchronouslyLoaded || frame != null
-                    ? child
-                    : const _PhotoLoading(),
-                errorBuilder: (_, _, _) => fallback,
-              ),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: EfataPalette.brandBorder, width: 1),
+        ),
+        child: ClipOval(
+          child: provider == null
+              ? fallback
+              : Image(
+                  image: provider,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Profile photo',
+                  frameBuilder:
+                      (context, child, frame, wasSynchronouslyLoaded) =>
+                          wasSynchronouslyLoaded || frame != null
+                          ? child
+                          : const _PhotoLoading(),
+                  errorBuilder: (_, _, _) => fallback,
+                ),
+        ),
       ),
     );
   }

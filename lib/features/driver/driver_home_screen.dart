@@ -1,3 +1,4 @@
+import '../../shared/widgets/map_overlay_hit_gate.dart';
 import '../../shared/widgets/frosted_surface.dart';
 import '../../shared/widgets/notification_bell.dart';
 import 'dart:async';
@@ -438,73 +439,75 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         children: [
           DashboardMotion(
             edge: AxisDirection.up,
-            child: Container(
-              width: double.infinity,
-              margin: const EdgeInsets.fromLTRB(16, 10, 16, 20),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  FrostedSurface(
-                    child: FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: Colors.transparent,
-                        foregroundColor: EfataPalette.ink,
+            child: MapOverlayContent(
+              child: Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(16, 10, 16, 20),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    FrostedSurface(
+                      child: FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.transparent,
+                          foregroundColor: EfataPalette.ink,
+                        ),
+                        key: const ValueKey('driver-earnings'),
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const DriverEarningsScreen(),
+                          ),
+                        ),
+                        icon: const Icon(
+                          Icons.account_balance_wallet_outlined,
+                          size: 19,
+                        ),
+                        label: const Text('Earnings'),
                       ),
-                      key: const ValueKey('driver-earnings'),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const DriverEarningsScreen(),
+                    ),
+                    const NotificationBell(driver: true),
+                    DashboardBackgroundButton(
+                      mapMode: mapMode,
+                      onTap: () {
+                        toggle();
+                        if (!mapMode && !isOnline)
+                          unawaited(_loadDashboardLocation());
+                      },
+                    ),
+                    if (mapMode)
+                      IconButton.filledTonal(
+                        tooltip: 'Center on my location',
+                        onPressed: _centerMap,
+                        icon: const Icon(Icons.my_location),
+                      ),
+                    Material(
+                      color: theme.colorScheme.surface,
+                      shape: const StadiumBorder(),
+                      child: FilledButton.icon(
+                        onPressed:
+                            isLoadingAvailability ||
+                                _changingAvailability ||
+                                (!isOnline && verificationStatus != 'approved')
+                            ? null
+                            : () => handleStatusChange(!isOnline),
+                        icon: Icon(
+                          isOnline ? Icons.wifi : Icons.wifi_off,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _changingAvailability
+                              ? 'Updating…'
+                              : isOnline
+                              ? 'Online'
+                              : 'Offline',
                         ),
                       ),
-                      icon: const Icon(
-                        Icons.account_balance_wallet_outlined,
-                        size: 19,
-                      ),
-                      label: const Text('Earnings'),
                     ),
-                  ),
-                  const NotificationBell(driver: true),
-                  DashboardBackgroundButton(
-                    mapMode: mapMode,
-                    onTap: () {
-                      toggle();
-                      if (!mapMode && !isOnline)
-                        unawaited(_loadDashboardLocation());
-                    },
-                  ),
-                  if (mapMode)
-                    IconButton.filledTonal(
-                      tooltip: 'Center on my location',
-                      onPressed: _centerMap,
-                      icon: const Icon(Icons.my_location),
-                    ),
-                  Material(
-                    color: theme.colorScheme.surface,
-                    shape: const StadiumBorder(),
-                    child: FilledButton.icon(
-                      onPressed:
-                          isLoadingAvailability ||
-                              _changingAvailability ||
-                              (!isOnline && verificationStatus != 'approved')
-                          ? null
-                          : () => handleStatusChange(!isOnline),
-                      icon: Icon(
-                        isOnline ? Icons.wifi : Icons.wifi_off,
-                        size: 18,
-                      ),
-                      label: Text(
-                        _changingAvailability
-                            ? 'Updating…'
-                            : isOnline
-                            ? 'Online'
-                            : 'Offline',
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -548,7 +551,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                               : theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
-                  ],
+                  ].map((child) => MapOverlayContent(child: child)).toList(),
                 ),
               ),
             ),

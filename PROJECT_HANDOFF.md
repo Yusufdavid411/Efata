@@ -823,3 +823,28 @@ Feature changes pushed as 6f571b7. The physical phone was disconnected: the
 previous endpoint refused connection and mDNS advertised no devices, so this
 new artwork build has not been installed on the phone. No backend change or
 production migration was needed for this mobile presentation update.
+
+## Retained ride choices, fixed footer and map gestures
+Selecting a class now changes only selection and map vehicle class; it never
+filters the combined Standard/Executive/Dispatch list. Direct Dispatch entry
+remains dispatch-only. Header Send/back-to-rides shortcuts were removed. Busy
+rows are moderately faded (60%) with Unavailable, a driver icon/count for the
+initial 35km band (zero nearby when only expanded/statewide drivers exist),
+route ETA when available and Comfort · premium cars for Executive. Cash and
+Schedule are in the fixed booking footer; the CTA is capped at 280px and says
+No rides available when appropriate.
+Dashboard labels and hints are white in map mode and dark on white mode, with
+slightly lighter glass, a 1px white outline and a subtle text shadow. The map
+now accepts gestures at home. A render hit-test gate passes empty scrolling
+space to the map but retains controls' hit paths; driver/passenger content is
+marked separately from empty scroll viewports.
+Removed outlines on both profile action groups, passenger details and logout
+cards. Earnings borders remain unchanged. Circular ProfilePhoto has a 1px
+brand outline, matching the previous profile group stroke width and explicit
+dashboard stroke width. Ten targeted layout/interaction tests passed, including
+map gap gestures and control isolation. Final full suite/build/install follow.
+
+Final refinement checks: all 66 Flutter tests passed, whole-app analysis had
+no errors or warnings (existing informational diagnostics remain), and the
+Android ARM64 debug APK built successfully. Phone unavailable to ADB/mDNS.
+This update changes only mobile UI/interaction and needs no backend deployment.

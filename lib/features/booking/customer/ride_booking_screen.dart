@@ -8,12 +8,10 @@ import '../../../core/services/efata_api_client.dart';
 import '../../../core/services/google_route_service.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/services/place_suggestion_service.dart';
-import '../../../shared/theme/efata_corners.dart';
 import '../../../shared/theme/efata_palette.dart';
 
 import '../../../shared/navigation/dashboard_stage.dart';
 import '../../tracking/track_delivery_screen.dart';
-import 'simple_order_form.dart';
 import 'widgets/booking_panel.dart';
 
 class RideBookingScreen extends StatefulWidget {
@@ -734,54 +732,6 @@ class _RideBookingScreenState extends State<RideBookingScreen>
     }
   }
 
-  Future<void> _switchToGoods() async {
-    final switchNow = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Switch to Send goods?'),
-        content: const Text(
-          'Your pickup and destination will be carried over. You can add parcel details in the goods flow.',
-        ),
-        actions: [
-          if (_dispatchMode && widget.onlyClass != 'dispatch')
-            IconButton(
-              tooltip: 'Back to ride options',
-              icon: const Icon(Icons.local_taxi_outlined),
-              onPressed: () {
-                setState(() {
-                  _dispatchMode = false;
-                  _selectedClass = null;
-                });
-                unawaited(_refreshVehicles());
-              },
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Stay here'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Switch'),
-          ),
-        ],
-      ),
-    );
-    if (switchNow != true || !mounted) return;
-    DashboardStage.show(
-      context,
-      SimpleOrderForm(
-        initialScheduledFor: _scheduledFor,
-        initialPickup: _pickup?.label,
-        initialPickupLat: _pickup?.latitude,
-        initialPickupLng: _pickup?.longitude,
-        initialDropoff: _dropoff?.label,
-        initialDropoffLat: _dropoff?.latitude,
-        initialDropoffLng: _dropoff?.longitude,
-      ),
-      replace: true,
-    );
-  }
-
   void _showMessage(String message) {
     ScaffoldMessenger.of(
       context,
@@ -793,9 +743,7 @@ class _RideBookingScreenState extends State<RideBookingScreen>
     final route = _route;
     final pickup = _pickup;
     final dropoff = _dropoff;
-    final options = (_quote?.options ?? const <EfataRideOption>[])
-        .where((option) => !_dispatchMode || option.rideClass == 'dispatch')
-        .toList();
+    final options = _quote?.options ?? const <EfataRideOption>[];
     final fareAvailable = _quote?.id.isNotEmpty == true;
     final selected = options
         .where((option) => option.rideClass == _selectedClass)
@@ -821,25 +769,6 @@ class _RideBookingScreenState extends State<RideBookingScreen>
             ? 'Dispatch Ride'
             : 'Choose a ride',
       ),
-      actions: [
-        if (_dispatchMode && widget.onlyClass != 'dispatch')
-          IconButton(
-            tooltip: 'Back to ride options',
-            icon: const Icon(Icons.local_taxi_outlined),
-            onPressed: () {
-              setState(() {
-                _dispatchMode = false;
-                _selectedClass = null;
-              });
-              unawaited(_refreshVehicles());
-            },
-          ),
-        IconButton(
-          onPressed: _switchToGoods,
-          icon: const Icon(Icons.inventory_2_outlined),
-          tooltip: 'Send instead',
-        ),
-      ],
       body: Stack(
         children: [
           Positioned.fill(
@@ -900,7 +829,8 @@ class _RideBookingScreenState extends State<RideBookingScreen>
                                 BitmapDescriptor.hueCyan,
                               ),
                           infoWindow: InfoWindow(
-                            title: _dispatchMode
+                            title:
+                                (_selectedClass == 'dispatch' || _dispatchMode)
                                 ? 'Available dispatch rider'
                                 : 'Available driver',
                           ),
@@ -1008,33 +938,49 @@ class _RideBookingScreenState extends State<RideBookingScreen>
                       selected == null || !fareAvailable || selected.fare <= 0
                       ? null
                       : _formatFare(selected.fare),
-                  action: hasPoints
-                      ? FilledButton(
-                          onPressed: canRequest && !_booking
-                              ? () => _reviewAndBook(selected)
-                              : null,
-                          child: _booking
-                              ? const SizedBox.square(
-                                  dimension: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : Text(
-                                  (!fareAvailable ||
-                                          (selected != null &&
-                                              selected.fare <= 0))
-                                      ? 'Fare estimate unavailable'
-                                      : selected == null || selected.isBusy
-                                      ? 'No rides available in your state'
-                                      : _scheduledFor == null
-                                      ? 'Request ${selected.name}'
-                                      : 'Schedule ${selected.name}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                        )
-                      : null,
+                  action: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _bookingPreferences(),
+                      const SizedBox(height: 10),
+                      if (hasPoints)
+                        Align(
+                          alignment: Alignment.center,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 280),
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: FilledButton(
+                                onPressed: canRequest && !_booking
+                                    ? () => _reviewAndBook(selected)
+                                    : null,
+                                child: _booking
+                                    ? const SizedBox.square(
+                                        dimension: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : Text(
+                                        (!fareAvailable ||
+                                                (selected != null &&
+                                                    selected.fare <= 0))
+                                            ? 'Fare estimate unavailable'
+                                            : selected == null ||
+                                                  selected.isBusy
+                                            ? 'No rides available'
+                                            : _scheduledFor == null
+                                            ? 'Request ${selected.name}'
+                                            : 'Schedule ${selected.name}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1064,11 +1010,6 @@ class _RideBookingScreenState extends State<RideBookingScreen>
                           fareAvailable: fareAvailable && option.fare > 0,
                           onTap: () => setState(() {
                             _selectedClass = option.rideClass;
-                            if (option.rideClass == 'dispatch') {
-                              _dispatchMode = true;
-                              _loadingRoute = false;
-                              _routeVersion++;
-                            }
                           }),
                         ),
                       if (_quote != null && options.isEmpty)
@@ -1076,9 +1017,6 @@ class _RideBookingScreenState extends State<RideBookingScreen>
                           message:
                               'No configured ride class is available for this location.',
                         ),
-
-                      const Divider(height: 20),
-                      _bookingPreferences(),
                     ],
                   ),
                 ),
@@ -1323,76 +1261,97 @@ class RideOptionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(color: border, width: 2),
       ),
-      child: InkWell(
-        onTap: canBook || option.rideClass == 'dispatch' ? onTap : null,
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Image.asset(
-                'assets/vehicles/${option.rideClass}.png',
-                width: 76,
-                height: 64,
-                fit: BoxFit.contain,
-                cacheWidth: 256,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (option.pickupSeconds != null && !option.isBusy)
+      child: AnimatedOpacity(
+        opacity: canBook ? 1 : .60,
+        duration: const Duration(milliseconds: 180),
+        child: InkWell(
+          onTap: canBook ? onTap : null,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Image.asset(
+                  'assets/vehicles/${option.rideClass}.png',
+                  width: 76,
+                  height: 64,
+                  fit: BoxFit.contain,
+                  cacheWidth: 256,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (option.discountPercent > 0)
+                        Text(
+                          '${option.discountPercent}% off · promo applied',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: EfataPalette.brandAccent,
+                          ),
+                        ),
+                      if (option.originalFare != null &&
+                          option.originalFare! > option.fare)
+                        Text(
+                          '₦${option.originalFare!.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            decoration: TextDecoration.lineThrough,
+                          ),
+                        ),
                       Text(
-                        'Pickup ~${(option.pickupSeconds! / 60).ceil()} min',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    if (option.discountPercent > 0)
-                      Text(
-                        '${option.discountPercent}% off · promo applied',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: EfataPalette.brandAccent,
+                        option.name,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    if (option.originalFare != null &&
-                        option.originalFare! > option.fare)
-                      Text(
-                        '₦${option.originalFare!.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                          decoration: TextDecoration.lineThrough,
+                      const SizedBox(height: 4),
+                      if (option.isBusy)
+                        Text('Unavailable', style: theme.textTheme.bodySmall)
+                      else
+                        Wrap(
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (option.pickupSeconds != null)
+                              Text(
+                                '~${(option.pickupSeconds! / 60).ceil()} min',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.person_outline, size: 14),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '${option.search == 'statewide' || (option.searchRadiusKm ?? 35) > 35 ? 0 : option.nearbyDrivers} nearby',
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                      ),
-                    Text(
-                      option.name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      option.isBusy
-                          ? 'No drivers online after searching your state'
-                          : option.rideClass == 'dispatch'
-                          ? option.availabilityLabel
-                          : '${option.availabilityLabel} · ${option.seats} seats',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                      if (option.rideClass == 'executive')
+                        Text(
+                          'Comfort · premium cars',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                fareAvailable
-                    ? '₦${option.fare.toStringAsFixed(0)}'
-                    : 'Fare pending',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: theme.colorScheme.onSurface,
+                const SizedBox(width: 8),
+                Text(
+                  fareAvailable
+                      ? '₦${option.fare.toStringAsFixed(0)}'
+                      : 'Fare pending',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.onSurface,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

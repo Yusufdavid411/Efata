@@ -32,9 +32,18 @@ class CustomerServiceGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final labelStyle = theme.textTheme.labelLarge!.copyWith(
-      color: EfataPalette.ink,
+      color: mapMode ? Colors.white : EfataPalette.ink,
       fontWeight: FontWeight.w800,
       height: 1.2,
+      shadows: mapMode
+          ? const [
+              Shadow(
+                color: Color(0x66000000),
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ]
+          : null,
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -174,11 +183,14 @@ class _ServiceGroup extends StatelessWidget {
         minHeight: services.length == 2 ? 94 : width.clamp(96.0, 116.0),
       ),
       child: FrostedSurface(
-        color: mapMode ? const Color(0x75FFFFFF) : const Color(0xFFF1F5F4),
+        color: mapMode ? const Color(0x88FFFFFF) : const Color(0xFFF1F5F4),
         shape: RoundedRectangleBorder(
           borderRadius: EfataCorners.card,
           side: BorderSide(
-            color: mapMode ? Colors.white30 : const Color(0xFFE5ECEA),
+            width: 1,
+            color: mapMode
+                ? Colors.white.withValues(alpha: .55)
+                : const Color(0xFFE5ECEA),
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -213,7 +225,9 @@ class _ServiceGroup extends StatelessWidget {
                     hint,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: EfataPalette.inkMuted,
+                      color: mapMode
+                          ? Colors.white.withValues(alpha: .9)
+                          : EfataPalette.inkMuted,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

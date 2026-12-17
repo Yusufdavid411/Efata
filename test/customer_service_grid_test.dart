@@ -80,7 +80,7 @@ void main() {
           );
           for (final label in services) {
             final text = tester.widget<Text>(find.text(label));
-            expect(text.style?.color, EfataPalette.ink);
+            expect(text.style?.color, dark ? Colors.white : EfataPalette.ink);
             expect(text.maxLines, isNull);
           }
         }

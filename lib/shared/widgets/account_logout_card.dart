@@ -120,6 +120,10 @@ class _AccountLogoutCardState extends State<AccountLogoutCard> {
   @override
   Widget build(BuildContext context) {
     return Card(
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(20)),
+        side: BorderSide.none,
+      ),
       child: ListTile(
         leading: Container(
           width: 42,

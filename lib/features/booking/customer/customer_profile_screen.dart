@@ -467,6 +467,10 @@ class _CustomerProfileScreenState extends State<CustomerProfileScreen> {
                       ),
                       const SizedBox(height: 12),
                       Card(
+                        shape: const RoundedRectangleBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(20)),
+                          side: BorderSide.none,
+                        ),
                         child: Column(
                           children: [
                             infoTile(
@@ -646,7 +650,13 @@ class _ProfileActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(child: Column(children: children));
+    return Card(
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(20)),
+        side: BorderSide.none,
+      ),
+      child: Column(children: children),
+    );
   }
 }
 
