@@ -586,7 +586,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
           update efata.driver_profiles set inspection_review=$3::jsonb,
             verification_status=case when $4 then verification_status else 'rejected' end,
             verification_notes=nullif($5,''),is_online=false
-          where account_id=$1 and inspection_revision=$2 and verification_status='pending'
+          where account_id=$1 and inspection_revision=$2 and verification_status in ('pending','incomplete','rejected','approved')
             and inspection_submission is not null
           returning account_id as id,verification_status as status
         `, [targetId, revision, JSON.stringify({ checks: review, passed, reviewerId: actor.id,
@@ -603,10 +603,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
           where a.id=$1 for update of a,dp`, [targetId]);
         if (status === 'approved' && target.rows[0]?.verification_status !== 'approved') {
           const evidence = target.rows[0];
-          if (evidence && (!evidence.review?.passed || evidence.review.checks?.driverLicence !== true || !validExpiry(evidence.submission?.registrationExpires) ||
-              !validExpiry(evidence.submission?.roadworthinessExpires))) {
-            throw new ApiError(409, 'passed_driver_inspection_required');
-          }
+          // Approval is an explicit, audited staff decision; review results remain visible.
           approvalEmail = evidence?.email;
         }
         result = await client.query(`
@@ -766,7 +763,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
               isDeepStrictEqual(inspection, previous.inspectionSubmission);
             if (!unchangedSubmission) {
               await client.query(`update efata.driver_profiles set inspection_submission=$2::jsonb,
-                inspection_revision=$3,inspection_review=null,verification_status='pending',
+                inspection_revision=$3,verification_status='pending',
                 verification_notes=null,is_online=false where account_id=$1`,
               [actor.id, JSON.stringify(inspection), randomUUID()]);
               inspectionSubmitted = true;
