@@ -783,3 +783,14 @@ removing it left both targeted grid tests passing (other 61 already passed).
 Admin Vite build passed. Emulator Pro was restarted with SwiftShader after a
 saved-state/window problem; identical saved positions were separated in its
 window settings. APK install and final device checks are recorded separately.
+
+Final release verification: Android ARM64 APK built successfully and installed
+on emulator-5554 (Pixel 10) and emulator-5556 (Pixel 10 Pro); both launches
+returned Status: ok / Complete and both Efata processes remained running. Pro
+uses SwiftShader, no snapshot load/save, scale 0.3 and saved position 600,80
+to avoid the previous identical window position. The desktop UI connector
+could not attach to QEMU windows, so desktop visibility was not independently
+screenshot-verified. Backend b2adafa and Admin 50164b2 were pushed to production
+branches; mobile e7fd6da was pushed to the feature branch. Promotions remain
+inactive until Admin configures them. Physical driver motion and a real paid
+booking were not exercised.
