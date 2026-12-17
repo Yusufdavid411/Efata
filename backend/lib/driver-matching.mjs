@@ -1,6 +1,7 @@
 import states from './nigeria-state-boundaries.json' with { type: 'json' };
 
 export const matchRadiusKm = 35;
+export const rideSearchBandsKm = [35, 75, 150];
 const maxLocationAgeMs = 10 * 60 * 1000;
 const earthRadiusKm = 6371;
 
@@ -49,6 +50,36 @@ export function driverMatchLocation(profile, now = Date.now()) {
 export function canMatchPickup(location, lat, lng) {
   return !!location && nigeriaState(lat, lng)?.code === location.state.code &&
     distanceKm(location.lat, location.lng, lat, lng) <= matchRadiusKm;
+}
+
+/**
+ * Find ride drivers by widening the search only when the nearer band is empty.
+ * `classEligible` must enforce the driver's admin-assigned ride class.
+ * Returns only the first band with eligible drivers, ordered nearest first.
+ */
+export function searchRideDrivers(profiles, pickupLat, pickupLng, {
+  now = Date.now(), classEligible = () => true,
+} = {}) {
+  const pickupState = nigeriaState(pickupLat, pickupLng);
+  if (!pickupState || !Array.isArray(profiles)) {
+    return { search: 'none', radiusKm: null, drivers: [] };
+  }
+
+  const candidates = profiles.flatMap((profile) => {
+    if (!classEligible(profile)) return [];
+    const location = driverMatchLocation(profile, now);
+    if (!location || location.state.code !== pickupState.code) return [];
+    return [{ profile, distanceKm: distanceKm(location.lat, location.lng, pickupLat, pickupLng) }];
+  }).sort((a, b) => a.distanceKm - b.distanceKm);
+
+  for (const radiusKm of rideSearchBandsKm) {
+    const drivers = candidates.filter((candidate) => candidate.distanceKm <= radiusKm);
+    if (drivers.length) return { search: 'radius', radiusKm, drivers };
+  }
+
+  return candidates.length
+    ? { search: 'statewide', radiusKm: null, drivers: candidates }
+    : { search: 'none', radiusKm: null, drivers: [] };
 }
 
 export function postgresStatePolygons(state) {

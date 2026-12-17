@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/ride-availability",
+      "destination": "/api/ride-booking?endpoint=availability"
+    },
+    {
       "source": "/confirm-email",
       "destination": "/api/account-bootstrap?endpoint=confirm-email"
     },

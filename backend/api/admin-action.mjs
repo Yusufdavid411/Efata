@@ -6,7 +6,7 @@ import { ApiError } from '../lib/core-repository.mjs';
 import { createRuntime } from '../lib/runtime.mjs';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const actions = new Set(['driver-status', 'driver-inspection', 'user-status', 'order-dispute', 'payout-status']);
+const actions = new Set(['driver-status', 'driver-inspection', 'driver-ride-class', 'user-status', 'order-dispute', 'payout-status']);
 
 export function createAdminActionHandler({
   verify, performAdminAction, origins = allowedOrigins(),
@@ -38,6 +38,7 @@ export function createAdminActionHandler({
         ...(review && { review, revision: body.revision }),
         note: typeof body.note === 'string' ? body.note.trim() : '',
         suspended: body.suspended,
+        ...(body.rideClass !== undefined && { rideClass: body.rideClass }),
       });
       return sendJson(res, 200, { result });
     } catch (error) {

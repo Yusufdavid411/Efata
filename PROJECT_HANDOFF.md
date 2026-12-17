@@ -296,3 +296,18 @@ transactional guard rejects attempts to suspend or reactivate an admin.
 Admin now restores its browser session via a secure same-origin cookie after
 refresh, and preserves the open dashboard section. Existing memory-only
 sessions need one sign-in on rollout. Tested with synthetic accounts only.
+
+## Ride service production release (December 17, 2026)
+
+Production-based release adds Admin-controlled ride prices, five-minute
+server-routed quotes, idempotent passenger bookings and class-aware
+nearby-to-statewide discovery/acceptance. Availability shares the ride-booking
+function through a rewrite to stay within the project's function allowance.
+The ride and ride-class schema additions and driver payment destination were
+applied successfully through the live SQL editor. Existing records remain.
+Requires EFATA_GOOGLE_ROUTES_API_KEY and Admin-published rates. The isolated
+release backend has 29 passing tests; Admin lint/build checks passed before
+publishing. Live quotes and bookings must be checked after server routing is set.
+
+The existing Routes-only Google key was saved as the production secret
+EFATA_GOOGLE_ROUTES_API_KEY in Vercel. No Google key restrictions were changed.
