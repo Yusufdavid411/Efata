@@ -12,6 +12,13 @@ export function createRideBooking({ pool, account, requireAdmin, findRideDrivers
     return actor;
   };
   return {
+    async checkRideRouting(uid) {
+      await requireAdmin(uid);
+      try {
+        const journey = await route({lat:9.0765,lng:7.3986},{lat:9.0579,lng:7.4951});
+        return { routingReady: true, distanceMeters: journey.distanceMeters, durationSeconds: journey.durationSeconds };
+      } catch { throw new ApiError(503, 'ride_routing_unavailable'); }
+    },
     async readRidePrices(uid) {
       await requireAdmin(uid);
       return { prices: (await pool.query('select * from efata.ride_prices order by ride_class desc')).rows };
@@ -76,7 +83,7 @@ export function createRideBooking({ pool, account, requireAdmin, findRideDrivers
         if (!option) throw new ApiError(400,'invalid_ride_class');
         const enabled=(await client.query('select enabled from efata.ride_prices where ride_class=$1',[body.rideClass])).rows[0];
         if (!enabled?.enabled) throw new ApiError(409,'ride_pricing_unavailable');
-        const availability=await findRideDrivers({uid,pickupLat:q.pickup.lat,pickupLng:q.pickup.lng,rideClass:body.rideClass});
+        const availability=await findRideDrivers({uid,pickupLat:q.pickup.lat,pickupLng:q.pickup.lng,rideClass:body.rideClass},client);
         if (!availability.driverCount) throw new ApiError(409,'no_ride_drivers_available');
         const order=(await client.query(`insert into efata.orders(customer_id,pickup_label,pickup_lat,pickup_lng,dropoff_label,dropoff_lat,dropoff_lng,
           item_description,vehicle_type,scheduled_for,amount,payment_method,ride_class,distance_meters,duration_seconds)

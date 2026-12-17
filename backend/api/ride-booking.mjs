@@ -14,6 +14,7 @@ export function createRideBookingHandler({verify,repository,origins=allowedOrigi
    if(req.method==='GET') return sendJson(res,200,await repository.readRidePrices(identity.uid));
    const body=await readJson(req,4096);
    if (!body || typeof body!=='object' || Array.isArray(body)) return sendJson(res,400,{error:'invalid_action'});
+   if(body.action==='check-routing') return sendJson(res,200,await repository.checkRideRouting(identity.uid));
    if(body.action==='price') return sendJson(res,200,await repository.writeRidePrice(identity.uid,body));
    if(body.action==='quote') return sendJson(res,200,await repository.quoteRide(identity.uid,body));
    if(body.action==='book') {

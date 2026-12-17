@@ -385,8 +385,8 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
     if (!result.rowCount) throw new ApiError(404, 'order_not_found');
   };
 
-  const findRideDrivers = async ({ uid, pickupLat, pickupLng, rideClass }) => {
-    const actor = await account(uid);
+  const findRideDrivers = async ({ uid, pickupLat, pickupLng, rideClass }, db = pool) => {
+    const actor = await account(uid, db);
     if (!actor || actor.role !== 'customer' || actor.accountStatus !== 'active') {
       throw new ApiError(403, 'passenger_account_required');
     }
@@ -395,7 +395,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
     if (!state) throw new ApiError(400, 'pickup_outside_supported_states');
     const statePolygons = JSON.stringify(postgresStatePolygons(state));
     const pickupPoint = 'point(dp.current_lng, dp.current_lat)';
-    const result = await pool.query(`
+    const result = await db.query(`
       select dp.account_id as id, dp.ride_class as "rideClass",
         dp.is_online as "isOnline", dp.verification_status as "verificationStatus",
         dp.current_lat as "currentLat", dp.current_lng as "currentLng",
