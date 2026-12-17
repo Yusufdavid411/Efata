@@ -5,7 +5,7 @@ import {
 import { ApiError } from '../lib/core-repository.mjs';
 import { createRuntime } from '../lib/runtime.mjs';
 
-const resources = new Set(['drivers', 'users', 'orders', 'payouts', 'logs']);
+const resources = new Set(['drivers', 'users', 'orders', 'payouts', 'logs', 'travel']);
 
 export function createAdminDataHandler({
   verify, listAdminResource, origins = allowedOrigins(),

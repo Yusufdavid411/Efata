@@ -414,3 +414,5 @@ and email. Existing customer tickets still require a signed-in account. Reply to
 run backend tests. Both web builds and lint passed. Both migrations were applied in production through the Supabase SQL editor after
 explicit authorization. The production form and inbox still require an end-to-end
 check after rollout.
+## Admin trip history and shared public naming
+Driver GPS updates append server-timestamped samples, at most once per 15 seconds, to assigned accepted/inTransit orders in existing legacy_data.trackingHistory (bounded to newest 10,000 samples). No schema migration required. Admin-authorized tracking returns recorded history; other roles receive no history. Completed/canceled trips never expose a driver's subsequent current position. Previously unrecorded trips have no retroactive trail. api/live?config=brand supplies public Passenger/Driver display labels; internal customer role identifiers stay compatible. Production rollout remains to be verified.

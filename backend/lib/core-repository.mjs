@@ -466,18 +466,33 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
         location_updated_at=now() where account_id=$1
       returning current_lat as lat,current_lng as lng,heading,location_updated_at as "updatedAt"
     `, [actor.id, location.lat, location.lng, location.heading]);
+    // Record only assigned, active trips. Keep bounded, timestamped samples in
+    // the existing private order JSON; never expose another trip's driver trail.
+    await pool.query(`update efata.orders set legacy_data=jsonb_set(
+      coalesce(legacy_data,'{}'::jsonb),'{trackingHistory}',
+      case when jsonb_array_length(coalesce(legacy_data->'trackingHistory','[]'::jsonb)) >= 10000
+        then (coalesce(legacy_data->'trackingHistory','[]'::jsonb) || $2::jsonb) - 0
+        else coalesce(legacy_data->'trackingHistory','[]'::jsonb) || $2::jsonb end)
+      where driver_id=$1 and status in ('accepted','inTransit') and
+        (legacy_data->'trackingHistory'->-1->>'at' is null or
+         (legacy_data->'trackingHistory'->-1->>'at')::timestamptz < now()-interval '15 seconds')`,
+      [actor.id, JSON.stringify([{lat:location.lat,lng:location.lng,heading:location.heading,at:result.rows[0].updatedAt}])]);
     return result.rows[0];
   };
 
   const getDriverLocation = async ({ uid, orderId }) => {
     const actor = await account(uid);
-    if (!actor) throw new ApiError(403, 'account_unavailable');
+    if (!actor || actor.accountStatus !== 'active') throw new ApiError(403, 'account_unavailable');
     const result = await pool.query(`
-      select dp.current_lat as lat,dp.current_lng as lng,dp.heading,
-        dp.location_updated_at as "updatedAt",o.pickup_lat as "pickupLat",
-        o.pickup_lng as "pickupLng",o.status
+      select case when o.status in ('accepted','inTransit') then dp.current_lat end as lat,
+        case when o.status in ('accepted','inTransit') then dp.current_lng end as lng,
+        case when o.status in ('accepted','inTransit') then dp.heading end as heading,
+        case when o.status in ('accepted','inTransit') then dp.location_updated_at end as "updatedAt",
+        o.pickup_lat as "pickupLat",o.pickup_lng as "pickupLng",o.status,
+        case when $2='admin' then coalesce(o.legacy_data->'trackingHistory','[]'::jsonb)
+          else '[]'::jsonb end as history
       from efata.orders o
-      join efata.driver_profiles dp on dp.account_id=o.driver_id
+      left join efata.driver_profiles dp on dp.account_id=o.driver_id
       where o.id=$1 and ($2='admin' or o.customer_id=$3 or o.driver_id=$3)
     `, [orderId, actor.role, actor.id]);
     if (!result.rowCount) throw new ApiError(404, 'tracking_unavailable');
@@ -511,7 +526,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
           case when dp.license_file_key like 'https://res.cloudinary.com/dk21bi5fg/image/upload/%'
             then dp.license_file_key end as "licenseUrl",
           dp.ride_class as "rideClass",dp.verification_status as "verificationStatus",dp.verification_notes as "verificationNotes",
-          dp.is_online as "isOnline",dp.total_earnings as "totalEarnings",
+          dp.is_online as "isOnline",dp.location_updated_at as "locationUpdatedAt",dp.total_earnings as "totalEarnings",
           a.created_at as "createdAt",a.updated_at as "updatedAt"
         from efata.accounts a join efata.driver_profiles dp on dp.account_id=a.id
         order by a.created_at desc,a.id desc limit $1 offset $2
@@ -539,6 +554,17 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
         left join efata.accounts da on da.id=o.driver_id
         order by o.created_at desc,o.id desc limit $1 offset $2
       `, [limit + 1, offset]);
+    } else if (resource === 'travel') {
+      result = await pool.query(`select d.id,d.status,'travel' as "serviceGroup",
+        'departure' as "recordType",d.vehicle as "vehicleType",p.name as pickup,
+        p.lat as "pickupLat",p.lng as "pickupLng",d.destination as dropoff,
+        d.departure_at as "scheduledFor",d.boarding_at as "boardingAt",
+        op.name as "operatorName",op.service as "transportService",
+        d.fare_kobo/100.0 as amount,d.capacity
+        from efata.transport_departures d
+        join efata.transport_parks p on p.id=d.park_id
+        join efata.transport_operators op on op.id=p.operator_id
+        order by d.departure_at desc,d.id desc limit $1 offset $2`, [limit+1,offset]);
     } else if (resource === 'payouts') {
       result = await pool.query(`
         select p.id,p.driver_id as "driverAccountId",
