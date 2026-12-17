@@ -661,8 +661,10 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
       `, [actor.id, action, targetType, targetId, JSON.stringify(metadata)]);
       await client.query('commit');
       if (action === 'driver-status' || (action === 'driver-inspection' && !metadata.passed)) {
-        const recipient = await pool.query('select email from efata.accounts where id=$1',[targetId]);
-        await sendDriverReviewEmail(recipient.rows[0]?.email, action === 'driver-status' ? status : 'rejected',note);
+        try {
+          const recipient = await pool.query('select email from efata.accounts where id=$1',[targetId]);
+          await sendDriverReviewEmail(recipient.rows[0]?.email, action === 'driver-status' ? status : 'rejected',note);
+        } catch { console.warn('Driver review email lookup unavailable'); }
       } else if (approvalEmail) { await sendDriverReviewEmail(approvalEmail, 'approved'); }
       return result.rows[0];
     } catch (error) {

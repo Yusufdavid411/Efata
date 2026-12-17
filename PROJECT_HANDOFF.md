@@ -351,3 +351,10 @@ informational diagnostics only. The production-based backend's 30 tests passed.
 An isolated PostgreSQL check verified feed ownership and persistent read state
 alongside ride pricing, booking and matching. The updated APK build and live
 notification read still require completion before claiming a device walkthrough.
+
+The account email templates were saved successfully in live Supabase. Backend
+675438d deployed the notification feed, correction mail and logo endpoint.
+The public logo returned HTTP 200 image/png; the notification endpoint rejected
+unauthenticated access with HTTP 401. The ARM64 Android debug APK built. The
+62-test Flutter suite passed after updating the card contrast expectation for
+white glass; native navigation and physical movement still need a field test.
