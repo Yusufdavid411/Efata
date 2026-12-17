@@ -3,7 +3,7 @@ import { createTransportCatalog } from './transport-catalog.mjs';
 import { canMatchPickup, driverMatchLocation, matchRadiusKm, nigeriaState, nigeriaStateList, postgresStatePolygons, searchRideDrivers } from './driver-matching.mjs';
 import { createRideBooking } from './ride-booking.mjs';
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validExpiry } from './driver-inspection.mjs';
 import pg from 'pg';
@@ -391,7 +391,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
     if (!actor || actor.role !== 'customer' || actor.accountStatus !== 'active') {
       throw new ApiError(403, 'passenger_account_required');
     }
-    if (!['standard', 'executive'].includes(rideClass)) throw new ApiError(400, 'invalid_ride_class');
+    if (!['standard', 'executive', 'dispatch'].includes(rideClass)) throw new ApiError(400, 'invalid_ride_class');
     const state = nigeriaState(pickupLat, pickupLng);
     if (!state) throw new ApiError(400, 'pickup_outside_supported_states');
     const statePolygons = JSON.stringify(postgresStatePolygons(state));
@@ -427,6 +427,11 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
       radiusKm: search.radiusKm,
       driverCount: search.drivers.length,
       nearestKm: search.drivers[0]?.distanceKm ?? null,
+      vehicles: search.drivers.slice(0, 20).map(({profile}) => ({
+        id: createHash('sha256').update(`${actor.id}:${profile.id}:${new Date().toISOString().slice(0,10)}`).digest('hex').slice(0,16),
+        lat: Math.round(Number(profile.currentLat)*1000)/1000,
+        lng: Math.round(Number(profile.currentLng)*1000)/1000,
+      })),
       state: search.drivers[0]?.profile &&
         driverMatchLocation(search.drivers[0].profile)?.state.name,
     };
@@ -569,7 +574,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
       let metadata;
       let approvalEmail;
       if (action === 'driver-ride-class') {
-        if (!['standard', 'executive', 'unassigned'].includes(rideClass)) {
+        if (!['standard', 'executive', 'dispatch', 'unassigned'].includes(rideClass)) {
           throw new ApiError(400, 'invalid_ride_class');
         }
         result = await client.query(`
@@ -724,7 +729,7 @@ export function createCoreRepository({ url, ca, pool: suppliedPool }) {
           if (licenseUrl && actor.driverProfile?.verificationStatus === 'approved' &&
               licenseUrl !== actor.driverProfile.licenseUrl) throw new ApiError(409, 'license_already_approved');
           await client.query(`
-            update efata.driver_profiles set vehicle_type=coalesce($2,vehicle_type),
+            update efata.driver_profiles set ride_class=case when $2 is null or $2=vehicle_type then ride_class when $2 in ('Motorcycle','Motorbike') then 'dispatch' when $2='Car' then 'standard' else null end, vehicle_type=coalesce($2,vehicle_type),
               plate_number=coalesce($3,plate_number), license_file_key=coalesce($4,license_file_key),
               verification_status=case when verification_status='approved' and
                 (($2 is not null and vehicle_type is distinct from $2) or

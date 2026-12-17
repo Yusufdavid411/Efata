@@ -358,3 +358,22 @@ The public logo returned HTTP 200 image/png; the notification endpoint rejected
 unauthenticated access with HTTP 401. The ARM64 Android debug APK built. The
 62-test Flutter suite passed after updating the card contrast expectation for
 white glass; native navigation and physical movement still need a field test.
+
+## Dispatch map booking and driver service eligibility
+Dispatch now opens the shared map booking screen restricted to motorcycle
+options, with payment, schedule, fare and server booking. Admin pricing supports
+dispatch as a distinct class. Migration 20261217000100_dispatch_service expands
+class constraints and classifies existing standard profiles by vehicle type;
+it was applied in production via Supabase SQL Editor (Success). Vehicle changes
+assign Car to standard, motorcycles to dispatch and goods/bus vehicles to no
+passenger ride class. Executive remains Admin-assigned. Registration vehicle
+setup shows Rides/Send choices and explains merchant-operated interstate travel.
+Availability returns at most 20 approximate, anonymous same-state eligible
+vehicle positions; the booking map refreshes them every 15 seconds. Pickup
+estimates use routing from the nearest observation when available. Map headings
+RIDES/SEND/TRAVEL are white; glass card fill is 46% opaque.
+Validation: six pricing/matching unit tests passed. Isolated PostgreSQL verified
+dispatch migration, fare, anonymous positions, booking and class isolation.
+Whole app analysis found no errors/warnings (existing informational diagnostics).
+Remaining: smoothly interpolated 3D vehicle sprites, promotions, and the full
+video-inspired pickup-confirmation animation have not been completed.

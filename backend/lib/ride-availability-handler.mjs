@@ -26,7 +26,7 @@ export function createRideAvailabilityHandler({
       const pickup = body?.pickup;
       if (!pickup || !validCoordinate(pickup.lat, -90, 90) ||
           !validCoordinate(pickup.lng, -180, 180) ||
-          !['standard', 'executive'].includes(body.rideClass)) {
+          !['standard', 'executive', 'dispatch'].includes(body.rideClass)) {
         return sendJson(res, 400, { error: 'invalid_ride_availability_request' });
       }
       const availability = await findRideDrivers({

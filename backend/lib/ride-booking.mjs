@@ -28,7 +28,7 @@ export function createRideBooking({ pool, account, requireAdmin, findRideDrivers
       try {
         await client.query('begin');
         const admin = await requireAdmin(uid, client);
-        if (!['standard','executive'].includes(body.rideClass) || typeof body.enabled !== 'boolean' ||
+        if (!['standard','executive','dispatch'].includes(body.rideClass) || typeof body.enabled !== 'boolean' ||
           !['baseKobo','perKmKobo','perMinuteKobo','minimumKobo'].every(k => Number.isSafeInteger(body[k]) && body[k]>=0 && body[k]<=100000000) || body.minimumKobo===0) {
           throw new ApiError(400,'invalid_ride_price');
         }
@@ -53,9 +53,14 @@ export function createRideBooking({ pool, account, requireAdmin, findRideDrivers
       try { journey = await route(body.pickup,body.dropoff); } catch { throw new ApiError(503,'ride_routing_unavailable'); }
       const options = await Promise.all(rates.map(async rate => {
         const availability = await findRideDrivers({uid,pickupLat:body.pickup.lat,pickupLng:body.pickup.lng,rideClass:rate.ride_class});
-        return {rideClass:rate.ride_class,name:rate.ride_class==='standard'?'Standard ride':'Efata Executive',
+        let pickupSeconds = null;
+        const nearest = availability.vehicles?.[0];
+        if(nearest) {
+          try { pickupSeconds = (await route(nearest, body.pickup)).durationSeconds; } catch { /* A missing pickup route must not invent an arrival time. */ }
+        }
+        return {pickupSeconds,rideClass:rate.ride_class,name:rate.ride_class==='dispatch'?'Dispatch Ride':rate.ride_class==='standard'?'Standard ride':'Efata Executive',
           fare:calculateRideFare(rate,journey.distanceMeters,journey.durationSeconds)/100,
-          nearbyDrivers:availability.driverCount,seats:4,search:availability.search,searchRadiusKm:availability.radiusKm};
+          nearbyDrivers:availability.driverCount,seats:rate.ride_class==='dispatch'?0:4,search:availability.search,searchRadiusKm:availability.radiusKm};
       }));
       const result = await pool.query(`insert into efata.ride_quotes(customer_id,pickup,dropoff,distance_meters,duration_seconds,options,expires_at)
         values($1,$2,$3,$4,$5,$6,now()+interval '5 minutes') returning id`,
@@ -63,7 +68,7 @@ export function createRideBooking({ pool, account, requireAdmin, findRideDrivers
       return {quote:{id:result.rows[0].id,...journey,options}};
     },
     async bookRide(uid, body) {
-      if (!/^[0-9a-f-]{36}$/i.test(body.quoteId??'') || !['standard','executive'].includes(body.rideClass) ||
+      if (!/^[0-9a-f-]{36}$/i.test(body.quoteId??'') || !['standard','executive','dispatch'].includes(body.rideClass) ||
         !['Cash','Bank Transfer'].includes(body.paymentMethod)) throw new ApiError(400,'invalid_ride_request');
       const scheduled = body.scheduledFor == null ? null : new Date(body.scheduledFor);
       if (scheduled && (!Number.isFinite(+scheduled) || +scheduled < Date.now()+60000 || +scheduled>Date.now()+30*86400000)) throw new ApiError(400,'invalid_schedule');
@@ -89,7 +94,7 @@ export function createRideBooking({ pool, account, requireAdmin, findRideDrivers
           item_description,vehicle_type,scheduled_for,amount,payment_method,ride_class,distance_meters,duration_seconds)
           values($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
           [actor.id,q.pickup.label,q.pickup.lat,q.pickup.lng,q.dropoff.label,q.dropoff.lat,q.dropoff.lng,
-            'Passenger ride',body.rideClass==='executive'?'Efata Executive':'Ride',scheduled,option.fare,body.paymentMethod,body.rideClass,q.distance_meters,q.duration_seconds])).rows[0];
+            body.rideClass==='dispatch'?'Dispatch delivery':'Passenger ride',body.rideClass==='dispatch'?'Motorbike':body.rideClass==='executive'?'Efata Executive':'Ride',scheduled,option.fare,body.paymentMethod,body.rideClass,q.distance_meters,q.duration_seconds])).rows[0];
         await client.query('update efata.ride_quotes set order_id=$2 where id=$1',[q.id,order.id]);
         await client.query('commit'); return {orderId:order.id};
       } catch(error) {await client.query('rollback'); throw error;} finally {client.release();}
